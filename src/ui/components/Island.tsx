@@ -16,6 +16,8 @@ interface Props extends HTMLAttributes<HTMLDivElement> {
   id: string;
   compact: boolean;
   amber: boolean;
+  /** Moves for a moment to be noticed. */
+  calling: boolean;
   shell: RefObject<HTMLDivElement | null>;
   children: ReactNode;
 }
@@ -24,7 +26,7 @@ interface Props extends HTMLAttributes<HTMLDivElement> {
  * One shape that stretches between contents instead of replacing one card with another.
  * Size changes are CSS transitions, so reversing halfway continues from the current shape.
  */
-export function Island({ id, compact, amber, shell, children, ...events }: Props) {
+export function Island({ id, compact, amber, calling, shell, children, ...events }: Props) {
   const [current, setCurrent] = useState(id);
   const [leaving, setLeaving] = useState<{ id: string; node: ReactNode } | null>(null);
   const last = useRef(children);
@@ -93,7 +95,7 @@ export function Island({ id, compact, amber, shell, children, ...events }: Props
   }, [leaving]);
 
   return (
-    <div ref={shell} className={`island${compact ? ' compact' : ''}${amber ? ' amber' : ''}`} {...events}>
+    <div ref={shell} className={`island${compact ? ' compact' : ''}${amber ? ' amber' : ''}${calling ? ' calling' : ''}`} {...events}>
       {leaving && leaving.id !== id && (
         <div key={leaving.id} className="content leaving" inert>{leaving.node}</div>
       )}

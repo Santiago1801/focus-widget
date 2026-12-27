@@ -116,7 +116,7 @@ function start(): void {
     last = engine.snapshot();
     if (widget.win.isDestroyed()) return;
     if (before !== last.settings) applySettings(before);
-    widget.setCentered(last.posture.level === 3);
+    widget.setCentered(last.centered);
     for (const win of [widget.win, ...panels.values()]) win.webContents.send('snapshot', last);
   }
 

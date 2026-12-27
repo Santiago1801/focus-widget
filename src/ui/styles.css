@@ -57,7 +57,7 @@ input[type='checkbox'] { width: 24px; height: 24px; margin: 0; accent-color: var
 }
 .island.compact { border-radius: 22px; }
 .island.amber { background: var(--amber); color: var(--ink); }
-.island.compact.amber { animation: call 1.2s ease-in-out 4; }
+.island.compact.calling { animation: call 1.2s ease-in-out 4; }
 @keyframes call { 50% { transform: scale(1.04); } }
 /* Contents keep to the same corner as the island, so they stay still while it stretches. */
 .content { position: absolute; width: max-content; }
@@ -86,9 +86,16 @@ input[type='checkbox'] { width: 24px; height: 24px; margin: 0; accent-color: var
 .card.amber { width: 370px; align-items: center; text-align: center; gap: 12px; }
 .card.amber h1 { font-size: 27px; line-height: 32px; font-weight: 700; }
 .card.amber .actions { margin-top: 4px; }
-.card.large { width: 410px; padding: 28px; }
-.card.large h1 { font-size: 34px; line-height: 40px; }
-.card.large p { font-size: 17px; line-height: 24px; }
+.card.large { width: 600px; padding: 36px; gap: 22px; }
+.card.large h1 { font-size: 46px; line-height: 52px; font-weight: 700; }
+.card.large p, .card.large .soft { font-size: 20px; line-height: 28px; }
+.card.large .head { gap: 28px; }
+.card.large .title { padding: 0; font-size: 34px; line-height: 40px; font-weight: 700; white-space: normal; }
+.card.large .time strong { font-size: 84px; line-height: 92px; }
+.card.large .question { padding: 0; }
+.card.large .btn { min-height: 54px; padding: 0 26px; border-radius: 27px; font-size: 19px; }
+.card.large .choice { min-height: 68px; font-size: 19px; }
+.card.large .choice .soft { font-size: 16px; line-height: 22px; }
 .pill { position: relative; width: 204px; height: 64px; padding: 0 14px 4px 12px; display: flex; align-items: center; gap: 12px; text-align: left; }
 .pill:focus-visible { outline-offset: -5px; border-radius: 22px; }
 .pill-text { display: flex; flex-direction: column; min-width: 0; }

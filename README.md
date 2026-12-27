@@ -10,7 +10,8 @@ A small floating desktop widget that keeps your current task in sight, runs your
 
 - **Stays out of the way.** A small pill that stretches open on hover. Drag it anywhere on the screen.
 - **Runs your pomodoros.** Breaks start on their own, and then it asks which task is next.
-- **Looks after your back.** The stand-up alert changes color, then grows, then moves to the center of the screen.
+- **Looks after your back.** It tells you when to stand up, as often as you choose.
+- **Is hard to miss.** If you do not respond to a break, a stand-up alert or the next-task question, it moves to the center of the screen and grows. You choose how long it waits.
 - **Keeps one streak per goal.** Set minutes a day and the days that count. Days off do not break a streak.
 - **Carries tasks over.** Whatever you did not finish is there the next day.
 - **Handles sleep.** If the computer sleeps, focus pauses and that time is never counted.

@@ -1,5 +1,4 @@
-/** How insistent the stand-up alert is: none, color, grown, center of the screen. */
-export type AlertLevel = 0 | 1 | 2 | 3;
+import { attentionLevel, type AttentionLevel, type AttentionRules } from './attention';
 
 export interface Posture {
   sittingSince: number | null;
@@ -10,11 +9,9 @@ export interface Posture {
   alertedAt: number | null;
 }
 
-export interface PostureRules {
+export interface PostureRules extends AttentionRules {
   standEveryMin: number;
   stayUpMin: number;
-  alertGrowsMin: number;
-  alertCentersMin: number;
 }
 
 export const AWAY_MS = 5 * 60_000;
@@ -69,11 +66,8 @@ export function advance(
   return { posture: p, event: null };
 }
 
-export function alertLevel(p: Posture, now: number, rules: PostureRules): AlertLevel {
-  if (p.alertedAt === null || p.upUntil !== null) return 0;
-  const waiting = now - p.alertedAt;
-  if (waiting >= rules.alertCentersMin * MIN) return 3;
-  return waiting >= rules.alertGrowsMin * MIN ? 2 : 1;
+export function alertLevel(p: Posture, now: number, rules: PostureRules): AttentionLevel {
+  return p.upUntil === null ? attentionLevel(p.alertedAt, now, rules) : 0;
 }
 
 /** Time asleep counts as time away once it is long enough; alerts never pile up. */

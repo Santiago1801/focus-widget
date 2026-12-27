@@ -18,6 +18,8 @@ export interface Size {
 
 /** The window is larger than the widget: it holds the expanded card and its shadow. */
 export const STAGE: Size = { width: 460, height: 500 };
+/** In the center there is room to be seen from afar. */
+export const CENTER_STAGE: Size = { width: 680, height: 660 };
 export const STAGE_PAD = 24;
 const MARGIN = 16;
 const SNAP = 56;
@@ -59,7 +61,7 @@ export function settle(card: Rect, area: Rect, snap: boolean): Placement {
 }
 
 export const centered = (area: Rect): Rect => ({
-  x: Math.round(area.x + (area.width - STAGE.width) / 2),
-  y: Math.round(area.y + (area.height - STAGE.height) / 2),
-  ...STAGE,
+  x: Math.round(area.x + (area.width - CENTER_STAGE.width) / 2),
+  y: Math.round(area.y + (area.height - CENTER_STAGE.height) / 2),
+  ...CENTER_STAGE,
 });

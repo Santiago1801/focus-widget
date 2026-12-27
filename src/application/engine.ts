@@ -1,3 +1,4 @@
+import { attentionLevel, type AttentionLevel } from '../domain/attention';
 import { addDays, dayOf, splitByDay, weekday } from '../domain/day';
 import * as G from '../domain/goals';
 import * as P from '../domain/posture';
@@ -25,6 +26,8 @@ export class Engine {
   private lastTick: number;
   private lastSave: number;
   private asleepSince: number | null = null;
+  /** Since when a break or a next-task question waits to be seen. */
+  private noticeSince: number | null = null;
 
   constructor(
     private readonly ports: Ports,
@@ -76,6 +79,18 @@ export class Engine {
   private slept(now: number, ms: number): void {
     this.posture = P.wake(this.posture, now, ms);
     if (this.posture.upUntil === null) this.timer = T.noLongerStanding(this.timer, 'sleep');
+    this.restartNotice(now);
+  }
+
+  /** Gives the person time to respond again, if something is still waiting. */
+  private restartNotice(now: number): void {
+    if (this.noticeSince !== null) this.noticeSince = now;
+  }
+
+  /** The stand-up alert goes first, and nobody is asked anything while standing. */
+  private noticeLevel(now: number): AttentionLevel {
+    if (this.posture.upUntil !== null || P.alertLevel(this.posture, now, this.settings) > 0) return 0;
+    return attentionLevel(this.noticeSince, now, this.settings);
   }
 
   private advance(now: number): void {
@@ -83,11 +98,15 @@ export class Engine {
     const r = T.tick(this.timer, now, this.settings);
     this.timer = r.timer;
     if (r.focused) this.credit(r.timer.goalId, r.focused.from, r.focused.to);
-    if (r.event) this.onEvent(r.event);
+    if (r.event) {
+      this.noticeSince = now;
+      this.onEvent(r.event);
+    }
 
     const p = P.advance(this.posture, now, this.ports.idleMs(), this.settings, this.breakSpan());
     this.posture = p.posture;
     if (p.event === 'satDown' && this.timer.pauseReason === 'standing') this.timer = T.resume(this.timer, now);
+    if (p.event === 'satDown') this.restartNotice(now);
     if (p.event) this.onEvent(p.event);
 
     if (r.event || p.event || now - this.lastSave >= SAVE_EVERY_MS || now < this.lastSave) this.save();
@@ -141,7 +160,10 @@ export class Engine {
     let result: CommandResult = { ok: false };
     try {
       this.ports.store.atomic(() => {
+        const { phase } = this.timer;
         result = this.apply(c);
+        // Moving on is a response to whatever was being shown.
+        if (this.timer.phase !== phase) this.noticeSince = null;
         if (result.ok) this.write();
       });
     } catch (error) {
@@ -153,12 +175,12 @@ export class Engine {
   }
 
   private checkpoint(): () => void {
-    const { settings, timer, posture, accessories } = this;
+    const { settings, timer, posture, accessories, noticeSince } = this;
     const goals = [...this.goals];
     const tasks = [...this.tasks];
     const unsaved = new Map(this.unsaved);
     const progress = Object.fromEntries(Object.entries(this.progress).map(([id, days]) => [id, { ...days }]));
-    return () => void Object.assign(this, { settings, timer, posture, accessories, goals, tasks, unsaved, progress });
+    return () => void Object.assign(this, { settings, timer, posture, accessories, noticeSince, goals, tasks, unsaved, progress });
   }
 
   private apply(c: Command): CommandResult {
@@ -196,10 +218,15 @@ export class Engine {
       case 'standUp':
         this.posture = P.standUp(now, this.settings);
         this.timer = T.pause(this.timer, 'standing');
+        this.alertAnswered(now);
         return ok;
       case 'snooze':
         if (P.alertLevel(this.posture, now, this.settings) === 0) return no;
         this.posture = P.snooze(this.posture, now);
+        this.alertAnswered(now);
+        return ok;
+      case 'seen':
+        this.noticeSince = null;
         return ok;
       case 'addTask': {
         if (!isTitleValid(c.title)) return no;
@@ -253,6 +280,12 @@ export class Engine {
     }
   }
 
+  /** The alert already mentions a running break; a question it was hiding is still to be asked. */
+  private alertAnswered(now: number): void {
+    if (this.timer.phase === 'break') this.noticeSince = null;
+    else this.restartNotice(now);
+  }
+
   private recheck(goal: G.Goal, day: string): void {
     const days = this.progress[goal.id]!;
     days[day] = G.addProgress(goal, days[day], 0);
@@ -283,6 +316,8 @@ export class Engine {
     const { settings, timer, posture } = this;
     const due = posture.snoozedUntil ?? (posture.sittingSince ?? now) + settings.standEveryMin * 60_000;
     const reward = G.nextReward(this.accessories);
+    const level = P.alertLevel(posture, now, settings);
+    const notice = this.noticeLevel(now);
     return {
       today,
       settings,
@@ -298,11 +333,13 @@ export class Engine {
         goalId: timer.goalId,
       },
       posture: {
-        level: P.alertLevel(posture, now, settings),
+        level,
         sittingMs: posture.sittingSince === null ? 0 : now - posture.sittingSince,
         dueInMs: posture.sittingSince === null ? null : Math.max(0, due - now),
         upMs: posture.upUntil === null ? null : Math.max(0, posture.upUntil - now),
       },
+      notice,
+      centered: level === 2 || notice === 2,
       tasks: tasksFor(this.tasks, today, settings.carryOver).map((t) => ({
         id: t.id,
         title: t.title,

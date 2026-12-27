@@ -1,6 +1,6 @@
+import type { AttentionLevel } from '../domain/attention';
 import type { DayKey } from '../domain/day';
 import type { Accessory, Weekdays } from '../domain/goals';
-import type { AlertLevel } from '../domain/posture';
 import type { Settings } from '../domain/settings';
 import type { PauseReason, Phase } from '../domain/timer';
 
@@ -42,7 +42,11 @@ export interface Snapshot {
     title: string | null;
     goalId: string | null;
   };
-  posture: { level: AlertLevel; sittingMs: number; dueInMs: number | null; upMs: number | null };
+  posture: { level: AttentionLevel; sittingMs: number; dueInMs: number | null; upMs: number | null };
+  /** A break or a next-task question that nobody has responded to yet. */
+  notice: AttentionLevel;
+  /** Something needs a response from the center of the screen. */
+  centered: boolean;
   tasks: TaskView[];
   goals: GoalView[];
   accessories: Accessory[];

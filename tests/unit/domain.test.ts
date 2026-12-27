@@ -92,10 +92,10 @@ describe('back care', () => {
   const step = (p: Posture, now: number, idle = 0, rest = null as null | { start: number; end: number }) => advance(p, now, idle, S, rest);
   const alerted = step(sitDown(T0), T0 + 45 * MIN).posture;
 
-  it('alerts after the sitting time and escalates in three steps', () => {
+  it('alerts after the sitting time and goes to the center when nobody responds', () => {
     expect(step(sitDown(T0), T0 + 45 * MIN - 1).event).toBeNull();
     expect(step(sitDown(T0), T0 + 45 * MIN).event).toBe('alert');
-    expect([0, 1, 2.9, 3].map((m) => alertLevel(alerted, T0 + (45 + m) * MIN, S))).toEqual([1, 2, 2, 3]);
+    expect([0, 19, 20].map((sec) => alertLevel(alerted, T0 + 45 * MIN + sec * 1000, S))).toEqual([1, 1, 2]);
   });
   it('comes back from color after being postponed 5 minutes', () => {
     const p = snooze(alerted, T0 + 48 * MIN);
@@ -185,8 +185,8 @@ describe('settings', () => {
     const r = mergeSettings(S, { focusMin: 50, shortBreakMin: 0, sound: 'yes', companion: 'fox', evil: 1, __proto__: { a: 1 } });
     expect(r).toEqual({ ...S, focusMin: 50 });
   });
-  it('keeps the center step after the growing step', () => {
-    expect(mergeSettings(S, { alertGrowsMin: 5 }).alertCentersMin).toBe(6);
+  it('drops the settings of earlier versions', () => {
+    expect(mergeSettings(S, { alertGrowsMin: 5, alertCentersMin: 9, insistSec: 60 })).toEqual({ ...S, insistSec: 60 });
   });
 });
 

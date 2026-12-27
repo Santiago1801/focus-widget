@@ -109,15 +109,15 @@ function FocusCard() {
   );
 }
 
-function BreakCard() {
+function BreakCard({ large }: { large: boolean }) {
   const { s, t } = useApp();
   const { timer } = s;
   const waiting = timer.phase === 'breakReady';
   return (
-    <section className="card">
-      <SettingsButton />
+    <section className={large ? 'card large' : 'card'} role={large ? 'alert' : undefined}>
+      {!large && <SettingsButton />}
       <div className="head">
-        <Friend pose="sleep" width={104} />
+        <Friend pose="sleep" width={large ? 230 : 104} />
         <div className="head-text">
           <div className="title">{t(waiting ? 'breakReady' : timer.longBreak ? 'longBreak' : 'shortBreak')}</div>
           {!waiting && (
@@ -132,22 +132,23 @@ function BreakCard() {
         <span className="soft">{t('lookAway')}</span>
         <div className="actions">
           {waiting && <button type="button" className="btn primary" onClick={run('startBreak')}>{t('startBreak')}</button>}
+          {large && !waiting && <button type="button" className="btn primary" onClick={run('seen')}>{t('gotIt')}</button>}
           <button type="button" className="btn" onClick={run('skipBreak')}>{t('skip')}</button>
         </div>
       </div>
-      <TasksRow />
+      {!large && <TasksRow />}
     </section>
   );
 }
 
-function ChoosingCard() {
+function ChoosingCard({ large }: { large: boolean }) {
   const { s, t } = useApp();
   const pending = s.tasks.filter((x) => !x.done);
   return (
-    <section className="card">
-      <SettingsButton />
+    <section className={large ? 'card large' : 'card'} role={large ? 'alert' : undefined}>
+      {!large && <SettingsButton />}
       <div className="head">
-        <Friend pose="sit" width={56} />
+        <Friend pose="sit" width={large ? 120 : 56} />
         <h1 className="question">{t('whatNextLong')}</h1>
       </div>
       {pending.length === 0 ? (
@@ -177,18 +178,19 @@ function ChoosingCard() {
           })}
         </div>
       )}
-      <TasksRow />
+      {large ? <button type="button" className="btn" onClick={run('seen')}>{t('notNow')}</button> : <TasksRow />}
     </section>
   );
 }
 
+/** In the corner it opens on hover; in the center it is large. */
 function AlertCard({ large }: { large: boolean }) {
   const { s, t } = useApp();
   const { timer } = s;
   return (
     <section className={large ? 'card amber large' : 'card amber'} role="alert">
-      <Friend pose="stretch" width={large ? 230 : 170} />
-      <h1>{t(large ? 'alertCenter' : 'alertGrown')}</h1>
+      <Friend pose="stretch" width={large ? 280 : 170} />
+      <h1>{t('alertCenter')}</h1>
       <p>
         {large
           ? t('alertHow', { n: minutes(s.posture.sittingMs), m: s.settings.stayUpMin })
@@ -272,6 +274,10 @@ export function WidgetView() {
   const hoverTimer = useRef(0);
   const sound = useRef(s.settings.sound);
   sound.current = s.settings.sound;
+  const notice = useRef(s.notice);
+  notice.current = s.notice;
+  /** In the corner, looking at the widget is enough. In the center it takes an answer. */
+  const seen = () => void (notice.current === 1 && window.api.run({ type: 'seen' }));
 
   useEffect(() => {
     void window.api.anchor().then(setAnchor);
@@ -297,8 +303,12 @@ export function WidgetView() {
   }, [asking, busy, focusing]);
 
   // The window lets clicks through; it only takes them while the pointer is over the widget.
+  // Changing place starts over, because the widget is no longer under the pointer.
   useEffect(() => {
     let over = false;
+    let looking = false;
+    window.api.setInteractive(false);
+    setHover(false);
     const update = (now: boolean) => {
       if (drag.current || now === over) return;
       over = now;
@@ -308,25 +318,30 @@ export function WidgetView() {
         // Keep the card open while something is being typed in it.
         const typing = document.hasFocus() && document.activeElement instanceof HTMLInputElement;
         if (now || !typing) setHover(now);
+        looking = now;
+        if (now) seen();
       }, now ? OPEN_DELAY : CLOSE_DELAY);
     };
     const move = (e: MouseEvent) => {
       // The button was released outside of the window, where nobody could report it.
       if (e.buttons === 0 && !drag.current?.moving) drag.current = null;
       update(surface.current?.contains(e.target as Node) ?? false);
+      if (looking) seen();
     };
     const leave = () => update(false);
     const blur = () => !over && setHover(false);
+    document.addEventListener('keydown', seen);
     document.addEventListener('mousemove', move);
     document.documentElement.addEventListener('mouseleave', leave);
     window.addEventListener('blur', blur);
     return () => {
+      document.removeEventListener('keydown', seen);
       document.removeEventListener('mousemove', move);
       document.documentElement.removeEventListener('mouseleave', leave);
       window.removeEventListener('blur', blur);
       window.clearTimeout(hoverTimer.current);
     };
-  }, []);
+  }, [anchor.centered]);
 
   function down(e: PointerEvent) {
     if (e.button !== 0 || (e.target as Element).closest('input, select')) return;
@@ -358,19 +373,20 @@ export function WidgetView() {
     window.setTimeout(() => window.removeEventListener('click', stop, { capture: true }));
   }
 
-  const open = hover || (asking && !busy) || level >= 2 || !s.settings.collapse;
+  const open = hover || (asking && !busy) || s.centered || !s.settings.collapse;
+  const large = s.notice === 2;
   let id: string;
   let content: ReactNode;
   if (!open) [id, content] = ['pill', <Pill onOpen={() => setHover(true)} />];
-  else if (level > 0) [id, content] = [level === 3 ? 'alert-large' : 'alert', <AlertCard large={level === 3} />];
+  else if (level > 0) [id, content] = [level === 2 ? 'alert-large' : 'alert', <AlertCard large={level === 2} />];
   else if (upMs !== null) [id, content] = ['standing', <StandingCard />];
   else if (s.timer.phase === 'focus') [id, content] = ['focus', <FocusCard />];
-  else if (s.timer.phase === 'choosing') [id, content] = ['choosing', <ChoosingCard />];
-  else [id, content] = ['break', <BreakCard />];
+  else if (s.timer.phase === 'choosing') [id, content] = [large ? 'choosing-large' : 'choosing', <ChoosingCard large={large} />];
+  else [id, content] = [large ? 'break-large' : 'break', <BreakCard large={large} />];
 
   return (
     <div className="stage" data-h={anchor.centered ? 'center' : anchor.h} data-v={anchor.centered ? 'center' : anchor.v}>
-      <Island id={id} compact={!open} amber={level > 0} shell={surface} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
+      <Island id={id} compact={!open} calling={level === 1 || s.notice === 1} amber={level > 0} shell={surface} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
         {content}
       </Island>
     </div>

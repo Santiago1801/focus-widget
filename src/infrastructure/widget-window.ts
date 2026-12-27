@@ -52,7 +52,7 @@ export class WidgetWindow {
   }
 
   applyLevel(): void {
-    // The centered alert must be seen even when the widget is not always on top.
+    // A centered notice must be seen even when the widget is not always on top.
     if (this.isCentered) this.win.setAlwaysOnTop(true, 'screen-saver');
     else this.win.setAlwaysOnTop(this.rules.onTop(), 'floating');
   }
@@ -101,8 +101,9 @@ export class WidgetWindow {
 
   private refresh(): void {
     if (this.win.isDestroyed()) return;
-    const area = this.areaAt(cardRect(this.place, PILL));
-    this.win.setBounds(this.isCentered ? centered(area) : stageBounds(this.place));
+    // The center is that of the screen in use, which may not be the one with the widget.
+    const inUse = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+    this.win.setBounds(this.isCentered ? centered(inUse) : stageBounds(this.place));
     this.win.webContents.send('anchor', this.anchor);
   }
 

@@ -134,7 +134,7 @@ test('sleep pauses focus, and everything is there after a restart', async () => 
   await expect(again.locator('.time strong')).toHaveText(/^1:4\d$/);
 });
 
-test('stand-up alert changes color, grows and goes to the center', async () => {
+test('stand-up alert changes color and goes to the center', async () => {
   const settings = await view('settings');
   await setNumber(settings, 'Levantarse cada', '5');
   const widget = await view('widget');
@@ -143,19 +143,69 @@ test('stand-up alert changes color, grows and goes to the center', async () => {
   await advance(300);
   await expect(widget.locator('.pill.amber')).toContainText('Levántate');
   await shot(widget, 'alert-1');
-  await advance(60);
-  await expect(widget.getByText('Tu espalda necesita un descanso')).toBeVisible();
+  await advance(25);
+  await expect(widget.getByText('Levántate y estírate')).toBeVisible();
+  expect(await bounds()).not.toEqual(before);
   const up = widget.getByRole('button', { name: 'Ya me levanté' });
   const colors = await up.evaluate((b) => [getComputedStyle(b).color, getComputedStyle(b).backgroundColor]);
   expect(colors[0]).not.toBe(colors[1]);
   await shot(widget, 'alert-2');
-  await advance(120);
-  await expect(widget.getByText('Levántate y estírate')).toBeVisible();
-  expect(await bounds()).not.toEqual(before);
-  await shot(widget, 'alert-3');
   await widget.getByRole('button', { name: 'Ya me levanté' }).click();
   await expect(widget.locator('.island')).toContainText('De pie');
   await expect.poll(bounds).toEqual(before);
+});
+
+test('an unseen break and the next-task question go large to the center', async () => {
+  const widget = await view('widget');
+  await widget.evaluate(async () => {
+    await window.api.run({ type: 'setSettings', patch: { focusMin: 5, shortBreakMin: 2 } });
+    for (const title of ['Unit 4', 'Unit 5', 'Unit 6']) await window.api.run({ type: 'addTask', title, goalId: null });
+    await window.api.run({ type: 'startTask', id: (await window.api.snapshot()).tasks[0]!.id });
+  });
+  const bounds = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('view=widget'))!.getBounds());
+  /** The whole card fits in the window. */
+  const fits = async () => {
+    const box = (await widget.locator('.island').boundingBox())!;
+    const { width, height } = await bounds();
+    expect(box.width).toBeGreaterThan(550);
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(width);
+    expect(box.y + box.height).toBeLessThanOrEqual(height);
+  };
+  const corner = await bounds();
+  await advance(300);
+  await expect(widget.locator('.pill')).toContainText('Descanso corto');
+  await advance(25);
+  await expect(widget.locator('.card.large')).toContainText('Descanso corto');
+  await expect.poll(bounds).not.toEqual(corner);
+  await fits();
+  await shot(widget, 'break-large');
+  await widget.getByRole('button', { name: 'Entendido' }).click();
+  await expect.poll(bounds).toEqual(corner);
+  await expect(widget.locator('.pill')).toContainText('Descanso corto');
+
+  await advance(125);
+  await expect(widget.locator('.card.large')).toContainText('¿Qué vas a hacer ahora?');
+  await fits();
+  await shot(widget, 'choosing-large');
+  await widget.locator('.choice').first().click();
+  await expect.poll(bounds).toEqual(corner);
+  await expect(widget.locator('.pill')).toContainText('Unit 4');
+});
+
+test('a break that is looked at stays in its corner', async () => {
+  const widget = await view('widget');
+  await widget.evaluate(async () => {
+    await window.api.run({ type: 'setSettings', patch: { focusMin: 5, shortBreakMin: 5 } });
+    await window.api.run({ type: 'addTask', title: 'Unit 4', goalId: null });
+    await window.api.run({ type: 'startTask', id: (await window.api.snapshot()).tasks[0]!.id });
+  });
+  await advance(300);
+  await expect(widget.locator('.pill')).toContainText('Descanso corto');
+  await widget.locator('.island').hover();
+  await expect.poll(() => widget.evaluate(async () => (await window.api.snapshot()).notice)).toBe(0);
+  await advance(50);
+  await expect(widget.locator('.card.large')).toHaveCount(0);
 });
 
 test('companion and language change everywhere', async () => {

@@ -14,7 +14,7 @@ Design: Glass style, agreed on sketches before the first version.
 - S6 Carry-over: unfinished tasks "pasan solas" to the next day.
 - S7 Goals: name, minutes a day, focus session (global or own), days of the week. Create, edit (keeps the streak), delete (asks first).
 - S8 Streaks: one per goal. A day counts when the goal's minutes are met. Days off do not break it. Ticking a task adds no minutes; time focused on it does.
-- S9 Back care: "cuando levantarme de la silla (evitar dolencias de lumbar)". Alert escalates: color, grows after 1 min, center of the screen after 3 min. Can be postponed 5 min. After 5 min without input, sitting time restarts.
+- S9 Back care: "cuando levantarme de la silla (evitar dolencias de lumbar)". Alert escalates: color, then S17. Can be postponed 5 min. After 5 min without input, sitting time restarts.
 - S10 If a break and a stand-up alert coincide, show one alert only.
 - S11 Settings: "en el widget ocupo un botón para ir a configuraciones directamente". Global focus and break times, back care, widget options.
 - S12 Companion: "tres animales un gato, lobo y perro que se pueda seleccionar desde configuraciones". Accessories are earned with streaks: hat 7, scarf 21, glasses 30.
@@ -22,6 +22,7 @@ Design: Glass style, agreed on sketches before the first version.
 - S14 Language: Spanish and English, Spanish by default.
 - S15 Tray icon, optional start with the system, optional sound, Windows installer. The Mac installer is built and tested on macOS.
 - S16 Sleep: "Piensa también cuando la computadora entre en modo suspensión". On suspend, focus pauses at that instant and is saved; time asleep is never credited. On resume the widget says why it is paused and continues with one click. A break that ended while asleep leads to the next-task question. Alerts do not pile up. Sleeping 5 min or more restarts sitting time. A new day carries tasks over and refreshes streaks. If the system never reports the suspension, the gap between ticks reveals it.
+- S17 Unanswered notices: "Si no hay interacción, que se ponga en el centro de la pantalla y se haga grande que sea visible lo que tengo que hacer". Applies to breaks, the stand-up alert and the next-task question, after 20 s (configurable). In the corner, hovering counts as a response to a break or a question; the stand-up alert needs one of its buttons.
 
 ## Tasks
 
@@ -33,6 +34,7 @@ Design: Glass style, agreed on sketches before the first version.
 - [x] T6 Tray, start with the system, sound (S15), inline
 - [x] T7 End-to-end tests (S2, S4, S5, S7), inline
 - [x] T8 Windows installer, Mac config (S13, S15), inline
+- [x] T9 Unanswered notices go large to the center (S9, S17), inline
 
 ## Log
 
@@ -50,3 +52,4 @@ Design: Glass style, agreed on sketches before the first version.
 - L12 (2026-12-27, user, verbatim): "has un buen readme y has las protecciones respectivas para publicar en mi github como público". Added the README, security policy, CI, Dependabot and ignore rules for credentials and databases. `tar` is overridden to 8.x to close a high severity advisory in the packaging tools; 7 moderate ones remain there, none in what is installed.
 - L13 (2026-12-27): an independent review found four defects, fixed in 0.1.2: a failed save could block every later one; closing the widget left the app failing in the background; the next-task question could be missed while standing or during an alert; and focus still said standing after a long sleep or a restart. Each has a test. Open product question: focus resumes when standing time ends even if the person has not come back.
 - L14 (2026-12-27, user, verbatim): "Si, publícalo y agrega la licencia MIT, todo cambio y errores de se deben hacer por PR y Issues". The public history starts at the first version.
+- L15 (2026-12-27, user, verbatim): "Hay veces que no me percato cuando cambia, ejemplo, a descanso o levantarme. Si no hay interacción, que se ponga en el centro de la pantalla y se haga grande que sea visible lo que tengo que hacer". Added S17. One setting replaces the two alert times, so the step that grew in the corner is gone. The 20 s, and using the screen where the pointer is, are Claude's proposals.

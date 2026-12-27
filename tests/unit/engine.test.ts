@@ -208,6 +208,90 @@ describe('back care', () => {
   });
 });
 
+describe('notices nobody responds to', () => {
+  const SEC = 1000;
+  const shown = () => [app.snapshot().notice, app.snapshot().centered];
+  it('takes an unseen break to the center, then the next-task question', () => {
+    startEnglish();
+    pass(25 * MIN);
+    expect(shown()).toEqual([1, false]);
+    pass(20 * SEC);
+    expect(shown()).toEqual([2, true]);
+    pass(5 * MIN - 20 * SEC);
+    expect(app.snapshot().timer.phase).toBe('choosing');
+    expect(shown()).toEqual([1, false]);
+    pass(20 * SEC);
+    expect(shown()).toEqual([2, true]);
+    app.run({ type: 'startTask', id: app.snapshot().tasks[0]!.id });
+    expect(shown()).toEqual([0, false]);
+  });
+  it('stays in its corner once it has been seen', () => {
+    startEnglish();
+    pass(25 * MIN);
+    app.run({ type: 'seen' });
+    pass(MIN);
+    expect(shown()).toEqual([0, false]);
+    pass(4 * MIN);
+    expect(shown()).toEqual([1, false]);
+  });
+  it('goes back to its corner when the break is skipped', () => {
+    startEnglish();
+    pass(26 * MIN);
+    app.run({ type: 'skipBreak' });
+    expect(shown()).toEqual([0, false]);
+  });
+  it('stays in the center while a task is being written there', () => {
+    startEnglish();
+    pass(31 * MIN);
+    app.run({ type: 'addTask', title: 'Unit 5', goalId: null });
+    expect(shown()).toEqual([2, true]);
+  });
+  it('waits for the time in the settings', () => {
+    app.run({ type: 'setSettings', patch: { insistSec: 60 } });
+    startEnglish();
+    pass(25 * MIN + 59 * SEC);
+    expect(shown()).toEqual([1, false]);
+    pass(SEC);
+    expect(shown()).toEqual([2, true]);
+  });
+  it('centers the stand-up alert, and seeing it is not enough', () => {
+    pass(45 * MIN);
+    app.run({ type: 'seen' });
+    pass(20 * SEC);
+    expect(app.snapshot()).toMatchObject({ posture: { level: 2 }, centered: true });
+    app.run({ type: 'snooze' });
+    expect(app.snapshot().centered).toBe(false);
+  });
+  it('announces a break and a stand-up alert only once', () => {
+    app.run({ type: 'setSettings', patch: { standEveryMin: 27 } });
+    startEnglish();
+    pass(26 * MIN);
+    app.run({ type: 'snooze' });
+    pass(MIN);
+    expect(shown()).toEqual([0, false]);
+  });
+  it('asks for the next task only when the person is back', () => {
+    app.run({ type: 'setSettings', patch: { stayUpMin: 10 } });
+    startEnglish();
+    pass(25 * MIN);
+    app.run({ type: 'standUp' });
+    pass(9 * MIN);
+    expect(app.snapshot()).toMatchObject({ timer: { phase: 'choosing' }, notice: 0, centered: false });
+    pass(MIN);
+    expect(shown()).toEqual([1, false]);
+    pass(20 * SEC);
+    expect(shown()).toEqual([2, true]);
+  });
+  it('gives time to respond after waking up', () => {
+    startEnglish();
+    pass(25 * MIN + 5 * SEC);
+    app.suspend();
+    now += 2 * MIN;
+    app.wake();
+    expect(shown()).toEqual([1, false]);
+  });
+});
+
 describe('storage', () => {
   const failOnce = (method: 'saveGoal' | 'saveTask' | 'saveDoc') =>
     vi.spyOn(store, method).mockImplementationOnce(() => {

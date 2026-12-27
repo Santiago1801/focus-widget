@@ -11,8 +11,8 @@ export interface Settings {
   carryOver: boolean;
   standEveryMin: number;
   stayUpMin: number;
-  alertGrowsMin: number;
-  alertCentersMin: number;
+  /** Seconds without a response before a notice moves to the center. */
+  insistSec: number;
   collapse: boolean;
   alwaysOnTop: boolean;
   snap: boolean;
@@ -31,8 +31,7 @@ export const DEFAULT_SETTINGS: Settings = {
   carryOver: true,
   standEveryMin: 45,
   stayUpMin: 3,
-  alertGrowsMin: 1,
-  alertCentersMin: 3,
+  insistSec: 20,
   collapse: true,
   alwaysOnTop: true,
   snap: true,
@@ -49,8 +48,7 @@ export const NUMBER_LIMITS = {
   longBreakEvery: [2, 12],
   standEveryMin: [5, 240],
   stayUpMin: [1, 30],
-  alertGrowsMin: [1, 30],
-  alertCentersMin: [1, 60],
+  insistSec: [5, 600],
 } as const satisfies Partial<Record<keyof Settings, readonly [number, number]>>;
 
 /** Applies only known, valid values. Anything else keeps its current value. */
@@ -70,8 +68,5 @@ export function mergeSettings(current: Settings, patch: unknown): Settings {
       next[key] = value;
     }
   }
-  const merged = next as unknown as Settings;
-  // The center step always comes after the growing step.
-  if (merged.alertCentersMin <= merged.alertGrowsMin) merged.alertCentersMin = merged.alertGrowsMin + 1;
-  return merged;
+  return next as unknown as Settings;
 }
