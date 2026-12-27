@@ -1,0 +1,19 @@
+node_modules/
+out/
+dist/
+test-results/
+playwright-report/
+*.log
+.codegraph/
+
+# Personal data and credentials
+.env
+.env.*
+!.env.example
+*.db
+*.db-shm
+*.db-wal
+*.pem
+*.key
+*.pfx
+*.p12
