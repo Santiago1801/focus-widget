@@ -1,7 +1,7 @@
 {
   "name": "focus-widget",
   "productName": "Focus Widget",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "private": true,
   "description": "Floating desktop widget with pomodoro, tasks, goal streaks and back care",
   "author": "Focus Widget",
