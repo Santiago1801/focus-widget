@@ -1,5 +1,7 @@
 # Focus Widget
 
+[![CI](https://github.com/Santiago1801/focus-widget/actions/workflows/ci.yml/badge.svg)](https://github.com/Santiago1801/focus-widget/actions/workflows/ci.yml)
+
 A small floating desktop widget that keeps your current task in sight, runs your pomodoros, reminds you to stand up, and grows a companion as you keep your goal streaks.
 
 ![The collapsed widget, the expanded widget and the stand-up alert](docs/images/widget.png)
