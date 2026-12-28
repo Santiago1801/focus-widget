@@ -11,6 +11,9 @@ const MIGRATIONS = [
    CREATE TABLE progress (goal_id TEXT NOT NULL REFERENCES goals(id) ON DELETE CASCADE, day TEXT NOT NULL,
      ms INTEGER NOT NULL, met INTEGER NOT NULL, PRIMARY KEY (goal_id, day)) STRICT;
    CREATE TABLE docs (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;`,
+  `ALTER TABLE tasks ADD COLUMN minutes INTEGER;
+   ALTER TABLE tasks ADD COLUMN spent_ms INTEGER NOT NULL DEFAULT 0;
+   ALTER TABLE tasks ADD COLUMN added_ms INTEGER NOT NULL DEFAULT 0;`,
 ];
 
 export class SqliteStore implements Store {
@@ -44,6 +47,9 @@ export class SqliteStore implements Store {
       goalId: r.goal_id as string | null,
       createdDay: r.created_day as string,
       doneDay: r.done_day as string | null,
+      minutes: r.minutes as number | null,
+      spentMs: r.spent_ms as number,
+      addedMs: r.added_ms as number,
     }));
   }
 
@@ -77,10 +83,11 @@ export class SqliteStore implements Store {
   saveTask(t: Task): void {
     this.db
       .prepare(
-        `INSERT INTO tasks (id, title, goal_id, created_day, done_day) VALUES (?, ?, ?, ?, ?)
-         ON CONFLICT(id) DO UPDATE SET title = excluded.title, goal_id = excluded.goal_id, done_day = excluded.done_day`,
+        `INSERT INTO tasks (id, title, goal_id, created_day, done_day, minutes, spent_ms, added_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET title = excluded.title, goal_id = excluded.goal_id, done_day = excluded.done_day,
+           minutes = excluded.minutes, spent_ms = excluded.spent_ms, added_ms = excluded.added_ms`,
       )
-      .run(t.id, t.title, t.goalId, t.createdDay, t.doneDay);
+      .run(t.id, t.title, t.goalId, t.createdDay, t.doneDay, t.minutes, Math.round(t.spentMs), Math.round(t.addedMs));
   }
 
   deleteTask(id: string): void {

@@ -6,7 +6,21 @@ export interface Task {
   goalId: string | null;
   createdDay: DayKey;
   doneDay: DayKey | null;
+  /** Planned length, if it has one. */
+  minutes: number | null;
+  /** Time focused on it. */
+  spentMs: number;
+  /** Time its goal received when it was ticked, to take it back if the tick is undone. */
+  addedMs: number;
 }
+
+export const TASK_MINUTES = [1, 720] as const;
+
+/** What is left of the planned length. A task without one plans nothing. */
+export const plannedMs = (t: Task) => (t.doneDay === null && t.minutes !== null ? Math.max(0, t.minutes * 60_000 - t.spentMs) : 0);
+
+/** A task ticked without ever using the timer, such as a meeting, took its planned length. */
+export const untimedMs = (t: Task) => (t.spentMs === 0 && t.minutes !== null ? t.minutes * 60_000 : 0);
 
 export const isTitleValid = (title: string) => title.trim().length > 0 && title.trim().length <= 120;
 

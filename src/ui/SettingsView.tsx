@@ -11,7 +11,7 @@ type ToggleKey = { [K in keyof Settings]: Settings[K] extends boolean ? K : neve
 
 const set = (patch: Partial<Settings>) => void window.api.run({ type: 'setSettings', patch });
 
-function NumberRow({ name, unit = 'min' }: { name: NumberKey; unit?: 'min' | 'sec' | 'rounds' }) {
+function NumberRow({ name, unit = 'min' }: { name: NumberKey; unit?: 'min' | 'rounds' }) {
   const { s, t } = useApp();
   const saved = s.settings[name];
   const [draft, setDraft] = useState(String(saved));
@@ -116,7 +116,6 @@ export function SettingsView() {
         </section>
         <section>
           <h2>{t('widget')}</h2>
-          <NumberRow name="insistSec" unit="sec" />
           <ToggleRow name="collapse" />
           <ToggleRow name="alwaysOnTop" />
           <ToggleRow name="snap" />

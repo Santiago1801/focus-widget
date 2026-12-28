@@ -1,5 +1,3 @@
-import { attentionLevel, type AttentionLevel, type AttentionRules } from './attention';
-
 export interface Posture {
   sittingSince: number | null;
   snoozedUntil: number | null;
@@ -9,7 +7,7 @@ export interface Posture {
   alertedAt: number | null;
 }
 
-export interface PostureRules extends AttentionRules {
+export interface PostureRules {
   standEveryMin: number;
   stayUpMin: number;
 }
@@ -66,9 +64,8 @@ export function advance(
   return { posture: p, event: null };
 }
 
-export function alertLevel(p: Posture, now: number, rules: PostureRules): AttentionLevel {
-  return p.upUntil === null ? attentionLevel(p.alertedAt, now, rules) : 0;
-}
+/** Shown until the person stands up, postpones it or goes away. */
+export const isAlerting = (p: Posture) => p.alertedAt !== null;
 
 /** Time asleep counts as time away once it is long enough; alerts never pile up. */
 export function wake(p: Posture, now: number, sleptMs: number): Posture {

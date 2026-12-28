@@ -1,11 +1,12 @@
 import type { GoalErrors, GoalInput } from '../domain/goals';
+import { TASK_MINUTES } from '../domain/tasks';
 
-export type SimpleAction = 'pause' | 'resume' | 'finishTask' | 'startBreak' | 'skipBreak' | 'standUp' | 'snooze' | 'seen';
+export type SimpleAction = 'pause' | 'resume' | 'finishTask' | 'startBreak' | 'skipBreak' | 'standUp' | 'snooze' | 'seen' | 'cancel' | 'sitDown' | 'takeBreak';
 
 export type Command =
   | { type: SimpleAction }
-  | { type: 'startTask'; id: string }
-  | { type: 'addTask'; title: string; goalId: string | null }
+  | { type: 'startTask' | 'startGoal'; id: string }
+  | { type: 'addTask'; title: string; goalId: string | null; minutes?: number | null }
   | { type: 'toggleTask' | 'deleteTask' | 'deleteGoal'; id: string }
   | { type: 'addGoal'; goal: GoalInput }
   | { type: 'editGoal'; id: string; goal: GoalInput }
@@ -13,8 +14,8 @@ export type Command =
 
 export type CommandResult = { ok: true } | { ok: false; errors?: GoalErrors };
 
-const SIMPLE: string[] = ['pause', 'resume', 'finishTask', 'startBreak', 'skipBreak', 'standUp', 'snooze', 'seen'] satisfies SimpleAction[];
-const WITH_ID = ['startTask', 'toggleTask', 'deleteTask', 'deleteGoal'];
+const SIMPLE: string[] = ['pause', 'resume', 'finishTask', 'startBreak', 'skipBreak', 'standUp', 'snooze', 'seen', 'cancel', 'sitDown', 'takeBreak'] satisfies SimpleAction[];
+const WITH_ID = ['startTask', 'startGoal', 'toggleTask', 'deleteTask', 'deleteGoal'];
 
 function parseGoal(v: unknown): GoalInput | null {
   if (typeof v !== 'object' || v === null) return null;
@@ -35,7 +36,10 @@ export function parseCommand(v: unknown): Command | null {
   if (WITH_ID.includes(type)) return typeof c.id === 'string' ? ({ type, id: c.id } as Command) : null;
   if (type === 'addTask') {
     if (typeof c.title !== 'string' || !(c.goalId === null || typeof c.goalId === 'string')) return null;
-    return { type, title: c.title, goalId: c.goalId };
+    const minutes = c.minutes ?? null;
+    const [min, max] = TASK_MINUTES;
+    if (minutes !== null && !(typeof minutes === 'number' && Number.isInteger(minutes) && minutes >= min && minutes <= max)) return null;
+    return { type, title: c.title, goalId: c.goalId, minutes };
   }
   if (type === 'addGoal' || type === 'editGoal') {
     const goal = parseGoal(c.goal);

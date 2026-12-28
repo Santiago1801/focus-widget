@@ -8,7 +8,6 @@ export type View = 'widget' | 'tasks' | 'settings';
 export interface Anchor {
   h: 'left' | 'right';
   v: 'top' | 'bottom';
-  centered: boolean;
 }
 
 export interface Api {
@@ -22,6 +21,10 @@ export interface Api {
   onAnchor(listener: (a: Anchor) => void): () => void;
   /** Lets clicks through to other apps when the pointer is not over the widget. */
   setInteractive(on: boolean): void;
+  /** Prepares the way to the center for a card of this size, or back to the corner. */
+  glideTo(card: { width: number; height: number } | null): void;
+  /** Moves the window to this part of the way, from 0 to 1. */
+  glideStep(part: number): void;
   dragStart(): void;
   dragMove(): void;
   dragEnd(card: { width: number; height: number }): void;
