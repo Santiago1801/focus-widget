@@ -562,6 +562,85 @@ describe('breaks pause what was in focus', () => {
   });
 });
 
+describe('leaving the computer', () => {
+  const timer = () => app.snapshot().timer;
+  const startGoal = () => {
+    app.run({ type: 'addGoal', goal: { ...goalInput, minutes: 240 } });
+    app.run({ type: 'startGoal', id: goal().id });
+  };
+  const leave = () => app.run({ type: 'leave' });
+  const back = () => app.run({ type: 'back' });
+
+  it('stops everything, even if somebody uses the computer', () => {
+    startGoal();
+    pass(20 * MIN);
+    leave();
+    events = [];
+    pass(120 * MIN);
+    expect(app.snapshot()).toMatchObject({ timer: { phase: 'away', held: 'English', elapsedMs: 120 * MIN }, posture: { alert: false, dueInMs: null }, centered: true });
+    expect(goal().todayMs).toBe(20 * MIN);
+    expect(events).toEqual([]);
+  });
+  it('goes on with the goal on return, with the break and the stand-up alert starting over', () => {
+    startGoal();
+    pass(20 * MIN);
+    leave();
+    pass(60 * MIN);
+    expect(back()).toEqual({ ok: true });
+    expect(app.snapshot()).toMatchObject({ timer: { phase: 'focus', running: true, title: 'English', breakInMs: 25 * MIN }, posture: { dueInMs: 45 * MIN }, centered: false });
+    pass(5 * MIN);
+    expect(goal().todayMs).toBe(25 * MIN);
+    expect(back()).toEqual({ ok: false });
+  });
+  it('keeps the time of a task', () => {
+    app.run({ type: 'addTask', title: 'Emails', goalId: null });
+    app.run({ type: 'startTask', id: app.snapshot().tasks[0]!.id });
+    pass(20 * MIN);
+    leave();
+    pass(30 * MIN);
+    back();
+    expect(timer()).toMatchObject({ running: true, title: 'Emails', elapsedMs: 20 * MIN, breakInMs: 25 * MIN });
+  });
+  it('replaces a break or standing time, and goes back to what they paused', () => {
+    startGoal();
+    for (const type of ['takeBreak', 'standUp'] as const) {
+      app.run({ type });
+      leave();
+      pass(30 * MIN);
+      expect(timer()).toMatchObject({ phase: 'away', held: 'English' });
+      back();
+      expect(app.snapshot()).toMatchObject({ timer: { running: true, title: 'English' }, posture: { upMs: null } });
+    }
+  });
+  it('asks what is next on return when nothing was in focus', () => {
+    leave();
+    pass(10 * MIN);
+    back();
+    expect(app.snapshot()).toMatchObject({ timer: { phase: 'choosing' }, centered: true });
+  });
+  it('asks what is next if the goal was deleted meanwhile', () => {
+    startGoal();
+    leave();
+    app.run({ type: 'deleteGoal', id: goal().id });
+    back();
+    expect(timer().phase).toBe('choosing');
+  });
+  it('is remembered through sleep and a restart, into the next day', () => {
+    startGoal();
+    pass(20 * MIN);
+    leave();
+    app.suspend();
+    now += 60 * MIN;
+    app.wake();
+    crash();
+    expect(timer()).toMatchObject({ phase: 'away', held: 'English' });
+    now = new Date('2026-12-29T09:00:00').getTime();
+    app.tick();
+    back();
+    expect(app.snapshot()).toMatchObject({ today: '2026-12-29', timer: { running: true, title: 'English' }, goals: [{ todayMs: 0 }] });
+  });
+});
+
 describe('storage', () => {
   const failOnce = (method: 'saveGoal' | 'saveTask' | 'saveDoc') =>
     vi.spyOn(store, method).mockImplementationOnce(() => {

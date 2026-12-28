@@ -30,6 +30,7 @@ Design: Glass style, agreed on sketches before the first version.
 - S22 Filters in the next-task question: "para pasar más fácilmente entre tareas y metas". All, goals and tasks, each with its count, when there are both.
 - S23 Sitting down: "un botón que indique cuando me sente, para que empiece a tomar en cuenta desde ese punto para saber cuando levantarme". It is in the open widget, while standing and in the stand-up alert. Answering after standing time also counts as sitting down at that moment.
 - S24 Breaks pause: "Los descansos son buenos para poder relajar la mente, si una meta me está consumiendo demasiado es bueno tomarse un descanso, pausando la meta mientras se está en descanso". A break comes after each focus session of a goal or a task without minutes, or whenever the person asks. What was in focus is on hold, and when the break ends it is offered again. Skipping goes straight back. A task with minutes, such as a meeting, has no automatic breaks.
+- S25 Leaving the computer: "Tengo que salir", for "un evento que haga que tenga que dejar el computador". "Eso debe parar todo y tener un botón de "Estoy de vuelta" que reinicie la meta en que quede, eso debe reiniciar la alarma de descanso y levantarme ya que pude estar de pie todo ese tiempo". It lasts until the person says so, also through sleep and restarts.
 
 ## Tasks
 
@@ -48,6 +49,7 @@ Design: Glass style, agreed on sketches before the first version.
 - [x] T13 Filters by goals and tasks (S22), inline
 - [x] T14 Button to say when the person sat down (S23), inline
 - [x] T15 Breaks that pause, also on request (S24), inline
+- [x] T16 Leaving the computer and returning (S25), inline
 
 ## Log
 
@@ -73,3 +75,4 @@ Design: Glass style, agreed on sketches before the first version.
 - L20 (2026-12-28, user, verbatim): "Agrega filtros en la vista de ahora que vas a hacer, para pasar más fácilmente entre tareas y metas". Added S22.
 - L21 (2026-12-28, user, verbatim): "También un botón que indique cuando me sente, para que empiece a tomar en cuenta desde ese punto para saber cuando levantarme, más precisamente". Added S23.
 - L22 (2026-12-28, user, verbatim): "Los descansos son buenos para poder relajar la mente, si una meta me está consumiendo demasiado es bueno tomarse un descanso, pausando la meta mientras se está en descanso". Added S24, which corrects the reading in L19. That tasks with minutes run through is Claude's choice.
+- L23 (2026-12-28, user, verbatim): "Agreguemos un nuevo botón que sea algo como "Tengo que salir", hace referencia cuando tengo que ir a comer o realizar un mandado es decir un evento que haga que tenga que dejar el computador. Eso debe parar todo y tener un botón de "Estoy de vuelta" que reinicie la meta en que quede, eso debe reiniciar la alarma de descanso y levantarme ya que pude estar de pie todo ese tiempo". Added S25. "Reinicie la meta" is read as going on with it: the time already focused is kept.

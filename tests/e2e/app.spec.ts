@@ -332,6 +332,36 @@ test('a break pauses the goal, and then offers to go on with it', async () => {
   await expect(widget.locator('.pill')).toContainText('Proyectos');
 });
 
+test('leaving stops everything, and returning goes on with the goal', async () => {
+  const widget = await view('widget');
+  await widget.evaluate(async () => {
+    await window.api.run({ type: 'addGoal', goal: { name: 'Proyectos', minutes: 240, focusMin: null, days: Array(7).fill(true) } });
+    await window.api.run({ type: 'startGoal', id: (await window.api.snapshot()).goals[0]!.id });
+  });
+  await advance(100);
+  await widget.locator('.island').hover();
+  await expect(widget.getByText('Descanso en 24 min')).toBeVisible();
+  await shot(widget, 'focus-leave');
+  await widget.getByRole('button', { name: 'Tengo que salir' }).click();
+  const large = widget.locator('.card.large');
+  await expect(large).toContainText('En pausa: Proyectos');
+  await advance(100);
+  await expect(large.locator('.time')).toHaveText(/^1:4\d$/);
+  await shot(widget, 'away');
+  await widget.getByRole('button', { name: 'Estoy de vuelta' }).click();
+  await expect(widget.locator('.pill')).toContainText('Proyectos');
+  await widget.mouse.move(2, 490);
+  await widget.locator('.island').hover();
+  await expect(widget.getByText('Descanso en 25 min')).toBeVisible();
+  await expect(widget.getByText('Levántate en 45 min')).toBeVisible();
+  await widget.getByRole('button', { name: 'Dejar y elegir otra' }).click();
+  await expect(large).toContainText('¿Qué vas a hacer ahora?');
+  await shot(widget, 'choosing-leave');
+  await large.getByRole('button', { name: 'Tengo que salir' }).click();
+  await widget.getByRole('button', { name: 'Estoy de vuelta' }).click();
+  await expect(large).toContainText('¿Qué vas a hacer ahora?');
+});
+
 test('a task without minutes counts its time up and keeps it', async () => {
   const widget = await view('widget');
   await widget.locator('.island').hover();

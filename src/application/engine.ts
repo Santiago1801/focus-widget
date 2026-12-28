@@ -98,7 +98,9 @@ export class Engine {
       this.onEvent(r.event);
     }
 
-    const p = P.advance(this.posture, now, this.ports.idleMs(), this.settings, this.breakSpan());
+    // Away until the person says otherwise, even if somebody else uses the computer.
+    const idleMs = this.timer.phase === 'away' ? Infinity : this.ports.idleMs();
+    const p = P.advance(this.posture, now, idleMs, this.settings, this.breakSpan());
     this.posture = p.posture;
     if (p.event === 'satDown') {
       this.returning = true;
@@ -232,6 +234,21 @@ export class Engine {
         if (this.timer.phase !== 'focus') return no;
         this.timer = T.toChoosing(this.timer);
         return ok;
+      case 'leave':
+        if (this.timer.phase === 'away') return no;
+        this.timer = T.leave(this.timer, now);
+        this.posture = P.leave();
+        this.returning = false;
+        this.notice = false;
+        return ok;
+      case 'back': {
+        if (this.timer.phase !== 'away') return no;
+        const { held } = this.timer;
+        // Focus starts afresh, so its next break does too.
+        this.timer = (held && this.focusOn(held.taskId, held.goalId, now)) ?? T.toChoosing(this.timer);
+        this.posture = P.sitDown(now);
+        return ok;
+      }
       case 'takeBreak':
         if (this.timer.phase !== 'focus') return no;
         this.timer = T.startBreak({ ...this.timer, held: this.hold(now, this.timer.breakAtMs !== null) }, now, this.settings);
@@ -453,7 +470,7 @@ export class Engine {
         upMs: posture.upUntil === null ? null : Math.max(0, posture.upUntil - now),
       },
       notice,
-      centered: alert || notice,
+      centered: alert || notice || timer.phase === 'away',
       tasks: tasksFor(this.tasks, today, settings.carryOver).map((t) => ({
         id: t.id,
         title: t.title,
