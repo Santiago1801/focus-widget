@@ -183,6 +183,53 @@ describe('back care', () => {
     pass(2 * MIN);
     expect(app.snapshot().timer).toMatchObject({ elapsedMs: 5 * MIN, pauseReason: 'standing' });
   });
+  it('counts the time for the goal when working while standing, straight from the alert', () => {
+    app.run({ type: 'setSettings', patch: { standEveryMin: 10 } });
+    startEnglish();
+    pass(10 * MIN);
+    expect(app.run({ type: 'workStanding' })).toEqual({ ok: true });
+    expect(app.snapshot()).toMatchObject({ timer: { running: true }, posture: { alert: false, working: true, upMs: 3 * MIN }, centered: false });
+    pass(2 * MIN);
+    expect(goal().todayMs).toBe(12 * MIN);
+    pass(2 * MIN);
+    expect(app.snapshot()).toMatchObject({ timer: { running: true, elapsedMs: 14 * MIN }, posture: { working: false, upMs: null, sittingMs: MIN }, centered: false });
+  });
+  it('goes on with the focus that standing paused, without standing for longer', () => {
+    startEnglish();
+    pass(5 * MIN);
+    app.run({ type: 'standUp' });
+    pass(MIN);
+    app.run({ type: 'workStanding' });
+    pass(MIN);
+    expect(app.snapshot()).toMatchObject({ timer: { running: true, elapsedMs: 6 * MIN }, posture: { working: true, upMs: MIN } });
+  });
+  it('does not take a pause while working standing as sitting down', () => {
+    startEnglish();
+    app.run({ type: 'workStanding' });
+    app.run({ type: 'pause' });
+    app.run({ type: 'resume' });
+    expect(app.snapshot().posture).toMatchObject({ working: true, upMs: 3 * MIN });
+    app.run({ type: 'sitDown' });
+    expect(app.snapshot()).toMatchObject({ timer: { running: true }, posture: { working: false, upMs: null, sittingMs: 0 }, centered: false });
+  });
+  it('shows a break that starts while working standing', () => {
+    startEnglish();
+    pass(24 * MIN);
+    app.run({ type: 'workStanding' });
+    pass(MIN);
+    expect(app.snapshot()).toMatchObject({ timer: { phase: 'break' }, notice: true, centered: true });
+  });
+  it('keeps working while standing through a short sleep', () => {
+    startEnglish();
+    app.run({ type: 'workStanding' });
+    app.suspend();
+    now += 2 * MIN;
+    app.wake();
+    expect(app.snapshot()).toMatchObject({ timer: { running: false, pauseReason: 'sleep' }, posture: { working: true, upMs: 3 * MIN } });
+  });
+  it('has nothing to work on while standing without a focus', () => {
+    expect(app.run({ type: 'workStanding' })).toEqual({ ok: false });
+  });
   it('says that it slept, not that the person is standing, after a long sleep', () => {
     startEnglish();
     pass(5 * MIN);

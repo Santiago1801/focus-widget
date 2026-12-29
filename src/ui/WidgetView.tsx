@@ -62,11 +62,12 @@ function LeaveButton() {
 /** Sitting time, and leaving the computer. */
 function SeatRow() {
   const { s, t } = useApp();
-  const { dueInMs } = s.posture;
+  const { dueInMs, upMs } = s.posture;
+  const seat = upMs !== null ? `${t('standing')}: ${countdown(upMs)}` : dueInMs === null ? t('away') : t('standIn', { n: Math.ceil(dueInMs / 60_000) });
   return (
     <>
       <div className="row">
-        <span className="soft">{dueInMs === null ? t('away') : t('standIn', { n: Math.ceil(dueInMs / 60_000) })}</span>
+        <span className="soft">{seat}</span>
         <button type="button" className="btn small" title={t('satDownHow')} onClick={run('sitDown')}>{t('satDown')}</button>
       </div>
       <LeaveButton />
@@ -308,6 +309,7 @@ function AlertCard() {
       )}
       <div className="actions">
         <button type="button" className="btn dark" onClick={run('standUp')}>{t('imUp')}</button>
+        {timer.phase === 'focus' && <button type="button" className="btn dark" onClick={run('workStanding')}>{t('workStanding')}</button>}
         <button type="button" className="btn on-amber" onClick={run('snooze')}>{t('snooze')}</button>
         <button type="button" className="btn on-amber" onClick={run('sitDown')}>{t('satDownNow')}</button>
       </div>
@@ -328,6 +330,7 @@ function StandingCard() {
         </div>
       </div>
       <p className="soft">{t('standingHow')}</p>
+      {s.timer.phase === 'focus' && <button type="button" className="btn primary" onClick={run('workStanding')}>{t('workStanding')}</button>}
       <button type="button" className="btn" onClick={run('sitDown')}>{t('satDownNow')}</button>
       <LeaveButton />
       <TasksRow />
@@ -344,7 +347,7 @@ function Pill({ onOpen }: { onOpen: () => void }) {
   let tone = 'mint';
   let progress = timer.durationMs ? timer.elapsedMs / timer.durationMs : 0;
 
-  if (posture.upMs !== null) {
+  if (posture.upMs !== null && !posture.working) {
     [pose, title, value, progress] = ['stretch', t('standing'), countdown(posture.upMs), 1 - posture.upMs / (s.settings.stayUpMin * 60_000)];
   } else if (timer.phase === 'break') {
     [pose, title, value, tone] = ['sleep', t(timer.longBreak ? 'longBreak' : 'shortBreak'), countdown(timer.durationMs - timer.elapsedMs), 'blue'];
@@ -468,7 +471,7 @@ export function WidgetView() {
   if (!open) [id, content] = ['pill', <Pill onOpen={() => setHover(true)} />];
   else if (posture.alert) [id, content] = ['alert', <AlertCard />];
   else if (s.timer.phase === 'away') [id, content] = ['away', <AwayCard />];
-  else if (posture.upMs !== null) [id, content] = ['standing', <StandingCard />];
+  else if (posture.upMs !== null && !posture.working) [id, content] = ['standing', <StandingCard />];
   else if (s.timer.phase === 'focus') [id, content] = large ? ['back', <BackCard />] : ['focus', <FocusCard />];
   else if (s.timer.phase === 'choosing') [id, content] = [large ? 'choosing-large' : 'choosing', <ChoosingCard large={large} filter={filter} onFilter={setFilter} />];
   else [id, content] = [large ? 'break-large' : 'break', <BreakCard large={large} />];

@@ -1,7 +1,7 @@
 import type { GoalErrors, GoalInput } from '../domain/goals';
 import { TASK_MINUTES } from '../domain/tasks';
 
-export type SimpleAction = 'pause' | 'resume' | 'finishTask' | 'startBreak' | 'skipBreak' | 'standUp' | 'snooze' | 'seen' | 'cancel' | 'sitDown' | 'takeBreak' | 'leave' | 'back';
+export type SimpleAction = 'pause' | 'resume' | 'finishTask' | 'startBreak' | 'skipBreak' | 'standUp' | 'workStanding' | 'snooze' | 'seen' | 'cancel' | 'sitDown' | 'takeBreak' | 'leave' | 'back';
 
 export type Command =
   | { type: SimpleAction }
@@ -14,7 +14,7 @@ export type Command =
 
 export type CommandResult = { ok: true } | { ok: false; errors?: GoalErrors };
 
-const SIMPLE: string[] = ['pause', 'resume', 'finishTask', 'startBreak', 'skipBreak', 'standUp', 'snooze', 'seen', 'cancel', 'sitDown', 'takeBreak', 'leave', 'back'] satisfies SimpleAction[];
+const SIMPLE: string[] = ['pause', 'resume', 'finishTask', 'startBreak', 'skipBreak', 'standUp', 'workStanding', 'snooze', 'seen', 'cancel', 'sitDown', 'takeBreak', 'leave', 'back'] satisfies SimpleAction[];
 const WITH_ID = ['startTask', 'startGoal', 'toggleTask', 'deleteTask', 'deleteGoal'];
 
 function parseGoal(v: unknown): GoalInput | null {
