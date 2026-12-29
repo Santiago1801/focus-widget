@@ -494,7 +494,7 @@ export class Engine {
           plannedToday: G.isPlanned(g, today),
           week: Array.from({ length: 7 }, (_, i) => {
             const day = addDays(monday, i);
-            return { planned: G.isPlanned(g, day), met: days[day]?.met ?? false };
+            return { planned: G.isPlanned(g, day), met: days[day]?.met ?? false, percent: G.dayPercent(g, days[day]) };
           }),
         };
       }),

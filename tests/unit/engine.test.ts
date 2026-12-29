@@ -76,6 +76,16 @@ describe('focus and goals', () => {
     app.run({ type: 'startGoal', id: goal().id });
     expect(app.snapshot().timer.durationMs).toBe(50 * MIN);
   });
+  it('shows the part of the goal reached on each day, without counting it for the streak', () => {
+    startEnglish();
+    pass(12 * MIN);
+    expect(goal().week[0]).toEqual({ planned: true, met: false, percent: 40 });
+    expect(goal().week[1]).toEqual({ planned: true, met: false, percent: 0 });
+    app.run({ type: 'leave' });
+    now += 24 * 60 * MIN;
+    app.tick();
+    expect(goal()).toMatchObject({ streak: 0, week: [{ percent: 40 }, { percent: 0 }, {}, {}, {}, {}, {}] });
+  });
   it('counts today as met when an edit lowers the minutes below what is done', () => {
     startEnglish();
     pass(10 * MIN);

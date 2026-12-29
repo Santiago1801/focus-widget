@@ -30,7 +30,7 @@ export interface GoalView {
   inTasksMs: number;
   plannedToday: boolean;
   /** Monday to Sunday of the current week. */
-  week: { planned: boolean; met: boolean }[];
+  week: { planned: boolean; met: boolean; percent: number }[];
 }
 
 /** Everything the windows need to draw themselves. */

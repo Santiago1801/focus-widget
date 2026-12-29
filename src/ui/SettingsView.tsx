@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import type { GoalView } from '../application/snapshot';
 import { COMPANIONS, NUMBER_LIMITS, type Settings } from '../domain/settings';
 import { minutes, useApp } from './app-context';
@@ -62,7 +62,19 @@ function GoalCard({ goal, onEdit }: { goal: GoalView; onEdit: () => void }) {
       </div>
       <div className="row">
         <div className="week">
-          {goal.week.map((d, i) => <span key={i} className={d.met ? 'met' : d.planned ? 'planned' : ''}>{letters[i]}</span>)}
+          {goal.week.map((d, i) => {
+            const partial = !d.met && d.percent > 0;
+            return (
+              <span
+                key={i}
+                className={d.met ? 'met' : [d.planned && 'planned', partial && 'partial'].filter(Boolean).join(' ')}
+                style={partial ? { '--done': `${d.percent}%` } as CSSProperties : undefined}
+                title={d.planned || d.percent > 0 ? `${d.percent}%` : undefined}
+              >
+                {letters[i]}
+              </span>
+            );
+          })}
         </div>
         <span>{goal.plannedToday || goal.todayMs > 0 ? t('todayMin', { done: minutes(goal.todayMs), n: goal.minutes }) : t('dayOff')}</span>
       </div>
