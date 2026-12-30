@@ -47,7 +47,7 @@ export interface Snapshot {
     longBreak: boolean;
     /** Until the next automatic break, if one is coming. */
     breakInMs: number | null;
-    /** What the break paused. */
+    /** What a break or going away paused. */
     held: string | null;
     taskId: string | null;
     title: string | null;

@@ -54,14 +54,23 @@ function TasksRow() {
   );
 }
 
+function LeaveButton() {
+  const { t } = useApp();
+  return <button type="button" className="btn small" onClick={run('leave')}>{t('leave')}</button>;
+}
+
+/** Sitting time, and leaving the computer. */
 function SeatRow() {
   const { s, t } = useApp();
   const { dueInMs } = s.posture;
   return (
-    <div className="row">
-      <span className="soft">{dueInMs === null ? t('away') : t('standIn', { n: Math.ceil(dueInMs / 60_000) })}</span>
-      <button type="button" className="btn small" title={t('satDownHow')} onClick={run('sitDown')}>{t('satDown')}</button>
-    </div>
+    <>
+      <div className="row">
+        <span className="soft">{dueInMs === null ? t('away') : t('standIn', { n: Math.ceil(dueInMs / 60_000) })}</span>
+        <button type="button" className="btn small" title={t('satDownHow')} onClick={run('sitDown')}>{t('satDown')}</button>
+      </div>
+      <LeaveButton />
+    </>
   );
 }
 
@@ -254,7 +263,34 @@ function ChoosingCard({ large, filter, onFilter }: { large: boolean; filter: Fil
           })}
         </div>
       )}
-      {large ? <button type="button" className="btn" onClick={run('seen')}>{t('notNow')}</button> : <><SeatRow /><TasksRow /></>}
+      {large ? (
+        <div className="actions halves">
+          <button type="button" className="btn" onClick={run('seen')}>{t('notNow')}</button>
+          <button type="button" className="btn" onClick={run('leave')}>{t('leave')}</button>
+        </div>
+      ) : (
+        <><SeatRow /><TasksRow /></>
+      )}
+    </section>
+  );
+}
+
+/** It waits in the center, to be found on return. */
+function AwayCard() {
+  const { s, t } = useApp();
+  const { timer } = s;
+  return (
+    <section className="card large">
+      <div className="head">
+        <Friend pose="sleep" width={230} />
+        <div className="head-text">
+          <div className="title">{t('gone')}</div>
+          <div className="time"><strong>{stopwatch(timer.elapsedMs)}</strong></div>
+          {timer.held && <div className="soft held">{t('onHold', { name: timer.held })}</div>}
+        </div>
+      </div>
+      <p className="soft">{t('goneHow')}</p>
+      <button type="button" className="btn primary" onClick={run('back')}>{t('back')}</button>
     </section>
   );
 }
@@ -293,6 +329,7 @@ function StandingCard() {
       </div>
       <p className="soft">{t('standingHow')}</p>
       <button type="button" className="btn" onClick={run('sitDown')}>{t('satDownNow')}</button>
+      <LeaveButton />
       <TasksRow />
     </section>
   );
@@ -430,6 +467,7 @@ export function WidgetView() {
   let content: ReactNode;
   if (!open) [id, content] = ['pill', <Pill onOpen={() => setHover(true)} />];
   else if (posture.alert) [id, content] = ['alert', <AlertCard />];
+  else if (s.timer.phase === 'away') [id, content] = ['away', <AwayCard />];
   else if (posture.upMs !== null) [id, content] = ['standing', <StandingCard />];
   else if (s.timer.phase === 'focus') [id, content] = large ? ['back', <BackCard />] : ['focus', <FocusCard />];
   else if (s.timer.phase === 'choosing') [id, content] = [large ? 'choosing-large' : 'choosing', <ChoosingCard large={large} filter={filter} onFilter={setFilter} />];

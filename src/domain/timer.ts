@@ -1,4 +1,4 @@
-export type Phase = 'choosing' | 'focus' | 'breakReady' | 'break';
+export type Phase = 'choosing' | 'focus' | 'breakReady' | 'break' | 'away';
 export type PauseReason = 'user' | 'sleep' | 'standing' | 'restored' | 'break';
 
 export interface Timer {
@@ -16,7 +16,7 @@ export interface Timer {
   rounds: number;
   /** For focus without an end: how much time it will have when a break is due. */
   breakAtMs: number | null;
-  /** The focus a break paused, to go on with it afterwards. */
+  /** The focus that a break or going away paused, to go on with it afterwards. */
   held: Timer | null;
 }
 
@@ -91,6 +91,12 @@ export function toChoosing(timer: Timer): Timer {
   return { ...IDLE_TIMER, rounds: timer.rounds };
 }
 
+/** The person left the computer. Being away is a rest, so the count of sessions starts over. */
+export function leave(timer: Timer, now: number): Timer {
+  const held = timer.phase === 'focus' ? pause(timer, 'break') : timer.held;
+  return { ...IDLE_TIMER, phase: 'away', taskId: timer.taskId, goalId: timer.goalId, countedTo: now, held };
+}
+
 /** The break is over: back to what it paused, or to choosing if nothing was. */
 export function afterBreak(timer: Timer): Timer {
   return timer.held ? { ...timer.held, rounds: timer.rounds } : toChoosing(timer);
@@ -123,6 +129,8 @@ export function tick(timer: Timer, now: number, rules: BreakRules): TickResult {
     if (elapsedMs >= timer.durationMs) return { timer: afterBreak(timer), focused: null, event: 'breakEnded' };
     return { ...none, timer: { ...timer, elapsedMs, countedTo: now } };
   }
+  // How long the person has been away, also while the computer sleeps.
+  if (timer.phase === 'away') return { ...none, timer: { ...timer, elapsedMs: timer.elapsedMs + passed, countedTo: now } };
   if (timer.phase !== 'focus') return none;
 
   if (passed > GAP_MS) return { ...none, timer: pause(timer, 'sleep') };
