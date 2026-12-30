@@ -269,15 +269,21 @@ export class Engine {
         this.posture = P.standUp(now, this.settings);
         this.returning = false;
         this.timer = T.pause(this.timer, 'standing');
+        // Getting up is the break that was waiting.
+        if (this.timer.phase === 'breakReady') this.timer = T.startBreak(this.timer, now, this.settings);
         this.alertAnswered();
         return ok;
-      case 'workStanding':
-        if (this.timer.phase !== 'focus') return no;
+      case 'workStanding': {
+        const { phase } = this.timer;
+        const resting = phase === 'break' || phase === 'breakReady';
+        if (phase !== 'focus' && !resting) return no;
         this.posture = P.workStanding(this.posture, now, this.settings);
         this.returning = false;
-        this.timer = T.resume(this.timer, now);
+        // Working instead of resting skips the break.
+        this.timer = T.resume(resting ? T.afterBreak(this.timer) : this.timer, now);
         this.notice = false;
         return ok;
+      }
       case 'snooze':
         if (!P.isAlerting(this.posture)) return no;
         this.posture = P.snooze(this.posture, now);
