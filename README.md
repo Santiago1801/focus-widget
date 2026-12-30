@@ -21,7 +21,13 @@ Choose a cat, a wolf or a dog. It earns a hat at 7 days, a scarf at 21 and glass
 
 ![Goals with their streaks, next to the settings](docs/images/goals.png)
 
-## Run it
+## Download
+
+**[Download the latest version for Windows](https://github.com/Santiago1801/focus-widget/releases/latest)**: open the `.exe` file listed under Assets.
+
+The installer is not signed, so Windows may warn about it, and Smart App Control may block it. If it does, build the app from the source code as shown below.
+
+## Run it from the source code
 
 You need [Node.js](https://nodejs.org) 24 or later.
 
@@ -38,8 +44,6 @@ To build an installer, which is written to `dist/`:
 | --- | --- | --- |
 | Windows | `npm run dist:win` | Built and used on Windows 11 |
 | macOS | `npm run dist:mac` | Configured but not tested yet; must run on a Mac |
-
-The installers are not signed, so Windows may warn about them, and Smart App Control may block them.
 
 ## Your data
 
