@@ -10,7 +10,7 @@ A small floating desktop widget that keeps your current task in sight, runs your
 
 - **Stays out of the way.** A small pill that stretches open on hover. Drag it anywhere on the screen.
 - **Runs your pomodoros.** A break pauses what you are doing, on its own or when you ask for one, and then it offers to go on. Leave a task at any time to pick another; its time is kept.
-- **Looks after your back.** It tells you when to stand up, as often as you choose.
+- **Looks after your back.** It tells you when to stand up, as often as you choose. Walk and focus pauses, or work standing and the time keeps counting.
 - **Is hard to miss.** When something ends, or it is time to stand up, it moves to the center of the screen and grows until you respond.
 - **Keeps one streak per goal.** Start a goal with one click, or a task that belongs to it. A task with its own length takes its part of the goal's day; without one, it counts the time you spend on it. Set minutes a day and the days that count. Days off do not break a streak. A day you started but did not finish fills up to the percentage you reached; only a full day counts for the streak.
 - **Carries tasks over.** Whatever you did not finish is there the next day.

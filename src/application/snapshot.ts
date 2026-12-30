@@ -53,7 +53,7 @@ export interface Snapshot {
     title: string | null;
     goalId: string | null;
   };
-  posture: { alert: boolean; sittingMs: number; dueInMs: number | null; upMs: number | null };
+  posture: { alert: boolean; sittingMs: number; dueInMs: number | null; upMs: number | null; working: boolean };
   /** Something ended, and the person has not responded to what comes next. */
   notice: boolean;
   /** Something needs a response from the center of the screen. */

@@ -3,6 +3,8 @@ export interface Posture {
   snoozedUntil: number | null;
   /** Set while the person is standing. */
   upUntil: number | null;
+  /** Standing, but still at the computer, so focus goes on. */
+  working: boolean;
   /** When the alert for this sitting period was first shown. */
   alertedAt: number | null;
 }
@@ -20,15 +22,22 @@ export const sitDown = (now: number): Posture => ({
   sittingSince: now,
   snoozedUntil: null,
   upUntil: null,
+  working: false,
   alertedAt: null,
 });
 
 /** Being away counts as standing, so sitting time restarts on return. */
-export const leave = (): Posture => ({ sittingSince: null, snoozedUntil: null, upUntil: null, alertedAt: null });
+export const leave = (): Posture => ({ sittingSince: null, snoozedUntil: null, upUntil: null, working: false, alertedAt: null });
 
 export const standUp = (now: number, rules: PostureRules): Posture => ({
   ...leave(),
   upUntil: now + rules.stayUpMin * MIN,
+});
+
+/** Someone who is already up does not have to stand for longer. */
+export const workStanding = (p: Posture, now: number, rules: PostureRules): Posture => ({
+  ...(p.upUntil === null ? standUp(now, rules) : p),
+  working: true,
 });
 
 export const snooze = (p: Posture, now: number): Posture => ({ ...p, snoozedUntil: now + SNOOZE_MS, alertedAt: null });
@@ -73,6 +82,7 @@ export function wake(p: Posture, now: number, sleptMs: number): Posture {
   if (sleptMs >= AWAY_MS) return sitDown(now);
   const shift = (t: number | null) => (t === null ? null : t + sleptMs);
   return {
+    ...p,
     sittingSince: shift(p.sittingSince),
     snoozedUntil: shift(p.snoozedUntil),
     upUntil: shift(p.upUntil),

@@ -100,9 +100,11 @@ export class Engine {
 
     // Away until the person says otherwise, even if somebody else uses the computer.
     const idleMs = this.timer.phase === 'away' ? Infinity : this.ports.idleMs();
+    const { working } = this.posture;
     const p = P.advance(this.posture, now, idleMs, this.settings, this.breakSpan());
     this.posture = p.posture;
-    if (p.event === 'satDown') {
+    // Whoever was working all along has nothing to come back to.
+    if (p.event === 'satDown' && !working) {
       this.returning = true;
       // The person may not be back yet, so focus waits for them.
       if (this.timer.pauseReason === 'standing') this.notice = true;
@@ -269,13 +271,20 @@ export class Engine {
         this.timer = T.pause(this.timer, 'standing');
         this.alertAnswered();
         return ok;
+      case 'workStanding':
+        if (this.timer.phase !== 'focus') return no;
+        this.posture = P.workStanding(this.posture, now, this.settings);
+        this.returning = false;
+        this.timer = T.resume(this.timer, now);
+        this.notice = false;
+        return ok;
       case 'snooze':
         if (!P.isAlerting(this.posture)) return no;
         this.posture = P.snooze(this.posture, now);
         this.alertAnswered();
         return ok;
       case 'sitDown':
-        if (this.posture.upUntil !== null && this.timer.phase !== 'break') this.notice = true;
+        if (this.posture.upUntil !== null && !this.posture.working && this.timer.phase !== 'break') this.notice = true;
         if (P.isAlerting(this.posture)) this.alertAnswered();
         if (this.timer.pauseReason === 'standing') {
           this.timer = T.resume(this.timer, now);
@@ -345,8 +354,9 @@ export class Engine {
     }
   }
 
-  /** Answering after standing means being back in the chair. */
+  /** Answering after standing means being back in the chair, unless the person works on their feet. */
   private seated(now: number): void {
+    if (this.posture.working) return;
     if (this.posture.upUntil !== null || this.returning) this.posture = P.sitDown(now);
     this.returning = false;
   }
@@ -445,8 +455,8 @@ export class Engine {
     const due = posture.snoozedUntil ?? (posture.sittingSince ?? now) + settings.standEveryMin * 60_000;
     const reward = G.nextReward(this.accessories);
     const alert = P.isAlerting(posture);
-    // The stand-up alert goes first, and nobody is asked anything while standing.
-    const notice = this.notice && !alert && posture.upUntil === null;
+    // The stand-up alert goes first, and nobody is asked anything while walking.
+    const notice = this.notice && !alert && (posture.upUntil === null || posture.working);
     return {
       today,
       settings,
@@ -468,6 +478,7 @@ export class Engine {
         sittingMs: posture.sittingSince === null ? 0 : now - posture.sittingSince,
         dueInMs: posture.sittingSince === null ? null : Math.max(0, due - now),
         upMs: posture.upUntil === null ? null : Math.max(0, posture.upUntil - now),
+        working: posture.working,
       },
       notice,
       centered: alert || notice || timer.phase === 'away',
