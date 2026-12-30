@@ -17,6 +17,8 @@ const api: Api = {
   anchor: () => ipcRenderer.invoke('anchor'),
   onAnchor: listen('anchor'),
   setInteractive: (on) => ipcRenderer.send('interactive', on),
+  glideTo: (card) => ipcRenderer.send('glide-to', card),
+  glideStep: (part) => ipcRenderer.send('glide-step', part),
   dragStart: () => ipcRenderer.send('drag-start'),
   dragMove: () => ipcRenderer.send('drag-move'),
   dragEnd: (card) => ipcRenderer.send('drag-end', card),

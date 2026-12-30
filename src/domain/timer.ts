@@ -1,10 +1,11 @@
 export type Phase = 'choosing' | 'focus' | 'breakReady' | 'break';
-export type PauseReason = 'user' | 'sleep' | 'standing' | 'restored';
+export type PauseReason = 'user' | 'sleep' | 'standing' | 'restored' | 'break';
 
 export interface Timer {
   phase: Phase;
   taskId: string | null;
   goalId: string | null;
+  /** Zero when focus has no end: it counts up until the person stops it. */
   durationMs: number;
   elapsedMs: number;
   /** Instant up to which running time is already counted. Null while stopped. */
@@ -13,6 +14,10 @@ export interface Timer {
   longBreak: boolean;
   /** Focus sessions completed since the last long break. */
   rounds: number;
+  /** For focus without an end: how much time it will have when a break is due. */
+  breakAtMs: number | null;
+  /** The focus a break paused, to go on with it afterwards. */
+  held: Timer | null;
 }
 
 /** A silent gap longer than this between ticks means the computer was asleep. */
@@ -28,6 +33,8 @@ export const IDLE_TIMER: Timer = {
   pauseReason: null,
   longBreak: false,
   rounds: 0,
+  breakAtMs: null,
+  held: null,
 };
 
 export interface BreakRules {
@@ -49,14 +56,17 @@ const MIN = 60_000;
 export function startFocus(
   timer: Timer,
   now: number,
-  target: { taskId: string | null; goalId: string | null; minutes: number },
+  target: { taskId: string | null; goalId: string | null; minutes: number; elapsedMs?: number; breakAfterMin?: number },
 ): Timer {
+  const elapsedMs = target.elapsedMs ?? 0;
   return {
     ...IDLE_TIMER,
     phase: 'focus',
     taskId: target.taskId,
     goalId: target.goalId,
     durationMs: target.minutes * MIN,
+    elapsedMs,
+    breakAtMs: target.breakAfterMin ? elapsedMs + target.breakAfterMin * MIN : null,
     countedTo: now,
     rounds: timer.rounds,
   };
@@ -81,6 +91,11 @@ export function toChoosing(timer: Timer): Timer {
   return { ...IDLE_TIMER, rounds: timer.rounds };
 }
 
+/** The break is over: back to what it paused, or to choosing if nothing was. */
+export function afterBreak(timer: Timer): Timer {
+  return timer.held ? { ...timer.held, rounds: timer.rounds } : toChoosing(timer);
+}
+
 export function startBreak(timer: Timer, now: number, rules: BreakRules): Timer {
   const longBreak = timer.rounds >= rules.longBreakEvery;
   return {
@@ -92,6 +107,7 @@ export function startBreak(timer: Timer, now: number, rules: BreakRules): Timer 
     countedTo: now,
     longBreak,
     rounds: longBreak ? 0 : timer.rounds,
+    held: timer.held,
   };
 }
 
@@ -104,17 +120,18 @@ export function tick(timer: Timer, now: number, rules: BreakRules): TickResult {
   const passed = now - timer.countedTo;
   if (timer.phase === 'break') {
     const elapsedMs = timer.elapsedMs + passed;
-    if (elapsedMs >= timer.durationMs) return { timer: toChoosing(timer), focused: null, event: 'breakEnded' };
+    if (elapsedMs >= timer.durationMs) return { timer: afterBreak(timer), focused: null, event: 'breakEnded' };
     return { ...none, timer: { ...timer, elapsedMs, countedTo: now } };
   }
   if (timer.phase !== 'focus') return none;
 
   if (passed > GAP_MS) return { ...none, timer: pause(timer, 'sleep') };
 
-  const step = Math.min(passed, timer.durationMs - timer.elapsedMs);
+  const endMs = timer.durationMs || (timer.breakAtMs ?? Infinity);
+  const step = Math.min(passed, endMs - timer.elapsedMs);
   const focused = step > 0 ? { from: timer.countedTo, to: timer.countedTo + step } : null;
   const elapsedMs = timer.elapsedMs + step;
-  if (elapsedMs < timer.durationMs) {
+  if (elapsedMs < endMs) {
     return { timer: { ...timer, elapsedMs, countedTo: now }, focused, event: null };
   }
   const done: Timer = { ...timer, elapsedMs, countedTo: null, rounds: timer.rounds + 1 };

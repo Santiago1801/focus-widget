@@ -1,17 +1,16 @@
-import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
 import type { SimpleAction } from '../application/commands';
 import type { Anchor } from '../shared/api';
-import { clock, countdown, minutes, useApp } from './app-context';
+import { clock, countdown, minutes, stopwatch, useApp } from './app-context';
 import { Animal, type Pose } from './components/Animal';
 import { Icon } from './components/Icon';
 import { Island } from './components/Island';
 import { NewTaskForm } from './components/NewTaskForm';
+import { GLIDE_MS, glideAt, LONGEST_FRAME_MS, reducedMotion } from './motion';
 import { chime } from './sound';
 
 const OPEN_DELAY = 200;
 const CLOSE_DELAY = 300;
-/** How long the next-task question stays open by itself after a break. */
-const ASK_FOR = 10_000;
 const DRAG_FROM = 4;
 
 const run = (type: SimpleAction) => () => void window.api.run({ type });
@@ -55,6 +54,17 @@ function TasksRow() {
   );
 }
 
+function SeatRow() {
+  const { s, t } = useApp();
+  const { dueInMs } = s.posture;
+  return (
+    <div className="row">
+      <span className="soft">{dueInMs === null ? t('away') : t('standIn', { n: Math.ceil(dueInMs / 60_000) })}</span>
+      <button type="button" className="btn small" title={t('satDownHow')} onClick={run('sitDown')}>{t('satDown')}</button>
+    </div>
+  );
+}
+
 function usePauseText() {
   const { s, t } = useApp();
   const why = s.timer.pauseReason;
@@ -66,7 +76,7 @@ function usePauseText() {
 
 function FocusCard() {
   const { s, t } = useApp();
-  const { timer, posture } = s;
+  const { timer } = s;
   const goal = s.goals.find((g) => g.id === timer.goalId);
   const paused = usePauseText();
   return (
@@ -77,47 +87,74 @@ function FocusCard() {
         <div className="head-text">
           <div className="title">{timer.title}</div>
           <div className="time">
-            <strong>{clock(timer.elapsedMs)}</strong>
-            <span>{t('of', { n: minutes(timer.durationMs) })}</span>
+            <strong>{timer.durationMs ? clock(timer.elapsedMs) : stopwatch(timer.elapsedMs)}</strong>
+            <span>{timer.durationMs ? t('of', { n: minutes(timer.durationMs) }) : timer.elapsedMs < 3_600_000 && t('spentSoFar')}</span>
           </div>
         </div>
       </div>
-      <Bar value={timer.elapsedMs / timer.durationMs} tone="mint" />
+      {timer.durationMs > 0 && <Bar value={timer.elapsedMs / timer.durationMs} tone="mint" />}
       <div className="row">
         <div className="facts">
           <span className="streak">
             {goal && <Icon name="flame" size={18} />}
             {goal ? t(goal.streak === 1 ? 'streakOne' : 'streakMany', { n: goal.streak }) : t('noGoal')}
           </span>
-          <span className="soft">
-            {timer.running
-              ? posture.dueInMs !== null && t('standIn', { n: Math.ceil(posture.dueInMs / 60_000) })
-              : paused}
-          </span>
+          {!timer.running && <span className="soft">{paused}</span>}
         </div>
         <div className="actions">
           <button type="button" className="round" aria-label={t(timer.running ? 'pause' : 'resume')} onClick={run(timer.running ? 'pause' : 'resume')}>
             <Icon name={timer.running ? 'pause' : 'play'} />
           </button>
-          <button type="button" className="round primary" aria-label={t('finish')} onClick={run('finishTask')}>
-            <Icon name="check" />
+          <button type="button" className="round" aria-label={t('cancelFocus')} title={t('cancelFocus')} onClick={run('cancel')}>
+            <Icon name="close" />
           </button>
+          {timer.taskId && (
+            <button type="button" className="round primary" aria-label={t('finish')} title={t('finish')} onClick={run('finishTask')}>
+              <Icon name="check" />
+            </button>
+          )}
         </div>
       </div>
+      <div className="row">
+        <span className="soft">{timer.breakInMs === null ? t('breakAnytime') : t('breakIn', { n: Math.ceil(timer.breakInMs / 60_000) })}</span>
+        <button type="button" className="btn small" onClick={run('takeBreak')}>{t('takeBreak')}</button>
+      </div>
+      <SeatRow />
       <TasksRow />
     </section>
   );
 }
 
-function BreakCard() {
+/** A break or standing time ended: the person decides whether to go on. */
+function BackCard() {
+  const { s, t } = useApp();
+  const { timer } = s;
+  return (
+    <section className="card large" role="alert">
+      <div className="head">
+        <Friend pose="sit" width={150} />
+        <div className="head-text">
+          <h1 className="question">{t('goOn')}</h1>
+          <p className="soft">{`${timer.title}, ${timer.durationMs ? `${clock(timer.elapsedMs)} ${t('of', { n: minutes(timer.durationMs) })} ${t('min')}` : stopwatch(timer.elapsedMs)}`}</p>
+        </div>
+      </div>
+      <div className="actions">
+        <button type="button" className="btn primary" onClick={run('resume')}>{t('resume')}</button>
+        <button type="button" className="btn" onClick={run('cancel')}>{t('other')}</button>
+      </div>
+    </section>
+  );
+}
+
+function BreakCard({ large }: { large: boolean }) {
   const { s, t } = useApp();
   const { timer } = s;
   const waiting = timer.phase === 'breakReady';
   return (
-    <section className="card">
-      <SettingsButton />
+    <section className={large ? 'card large' : 'card'} role={large ? 'alert' : undefined}>
+      {!large && <SettingsButton />}
       <div className="head">
-        <Friend pose="sleep" width={104} />
+        <Friend pose="sleep" width={large ? 230 : 104} />
         <div className="head-text">
           <div className="title">{t(waiting ? 'breakReady' : timer.longBreak ? 'longBreak' : 'shortBreak')}</div>
           {!waiting && (
@@ -125,6 +162,7 @@ function BreakCard() {
               <strong>{countdown(timer.durationMs - timer.elapsedMs)}</strong>
             </div>
           )}
+          {timer.held && <div className="soft held">{t('onHold', { name: timer.held })}</div>}
         </div>
       </div>
       {!waiting && <Bar value={timer.elapsedMs / timer.durationMs} tone="blue" />}
@@ -132,39 +170,78 @@ function BreakCard() {
         <span className="soft">{t('lookAway')}</span>
         <div className="actions">
           {waiting && <button type="button" className="btn primary" onClick={run('startBreak')}>{t('startBreak')}</button>}
+          {large && !waiting && <button type="button" className="btn primary" onClick={run('seen')}>{t('gotIt')}</button>}
           <button type="button" className="btn" onClick={run('skipBreak')}>{t('skip')}</button>
         </div>
       </div>
-      <TasksRow />
+      {!large && <SeatRow />}
+      {!large && <TasksRow />}
     </section>
   );
 }
 
-function ChoosingCard() {
+type Filter = 'all' | 'goals' | 'tasks';
+
+function ChoosingCard({ large, filter, onFilter }: { large: boolean; filter: Filter; onFilter: (f: Filter) => void }) {
   const { s, t } = useApp();
   const pending = s.tasks.filter((x) => !x.done);
+  const goals = s.goals.filter((g) => g.plannedToday && g.leftMs > 0);
+  const total = pending.length + goals.length;
+  // With only one kind there is nothing to tell apart.
+  const both = pending.length > 0 && goals.length > 0;
+  const shows = (kind: Filter) => !both || filter === 'all' || filter === kind;
   return (
-    <section className="card">
-      <SettingsButton />
+    <section className={large ? 'card large' : 'card'} role={large ? 'alert' : undefined}>
+      {!large && <SettingsButton />}
       <div className="head">
-        <Friend pose="sit" width={56} />
+        <Friend pose="sit" width={large ? 120 : 56} />
         <h1 className="question">{t('whatNextLong')}</h1>
       </div>
-      {pending.length === 0 ? (
+      {both && (
+        <div className="filters" role="group" aria-label={t('show')}>
+          {([['all', total], ['goals', goals.length], ['tasks', pending.length]] as const).map(([kind, n]) => (
+            <button type="button" key={kind} className="btn small" aria-pressed={filter === kind} onClick={() => onFilter(kind)}>
+              {t(kind)} {n}
+            </button>
+          ))}
+        </div>
+      )}
+      {total === 0 ? (
         <>
           <p className="soft">{t('noTasks')}</p>
           <NewTaskForm />
         </>
       ) : (
-        <div className="choices">
-          {pending.slice(0, 3).map((task) => {
+        // Its height is that of the whole list, so filtering does not move the card.
+        <div className="choices" style={{ '--count': total } as CSSProperties}>
+          {shows('goals') && goals.map((g) => (
+            <button type="button" key={g.id} className="choice" onClick={() => void window.api.run({ type: 'startGoal', id: g.id })}>
+              <span className="choice-text">
+                <b>{g.name}</b>
+                <span className="soft">
+                  {`${t('goal')}, `}
+                  {g.inTasksMs > 0
+                    ? t('leftAndTasks', { n: Math.ceil(g.leftMs / 60_000), m: Math.ceil(g.inTasksMs / 60_000) })
+                    : t('minLeft', { n: Math.ceil(g.leftMs / 60_000) })}
+                </span>
+              </span>
+              <span className="streak">
+                <Icon name="flame" size={18} />
+                {g.streak}
+              </span>
+            </button>
+          ))}
+          {shows('tasks') && pending.map((task) => {
             const goal = s.goals.find((g) => g.id === task.goalId);
-            const left = goal ? Math.ceil((goal.minutes * 60_000 - goal.todayMs) / 60_000) : 0;
+            const facts = [goal?.name ?? t('noGoal')];
+            if (task.minutes !== null) facts.push(t('minutes', { n: task.minutes }));
+            if (task.spentMs >= 60_000) facts.push(t('spent', { n: minutes(task.spentMs) }));
+            else if (task.minutes === null) facts.push(t('countsTime'));
             return (
               <button type="button" key={task.id} className="choice" onClick={() => void window.api.run({ type: 'startTask', id: task.id })}>
                 <span className="choice-text">
                   <b>{task.title}</b>
-                  <span className="soft">{goal ? `${goal.name}, ${left > 0 ? t('minLeft', { n: left }) : t('goalMet')}` : t('noGoal')}</span>
+                  <span className="soft">{facts.join(', ')}</span>
                 </span>
                 {goal && (
                   <span className="streak">
@@ -177,29 +254,26 @@ function ChoosingCard() {
           })}
         </div>
       )}
-      <TasksRow />
+      {large ? <button type="button" className="btn" onClick={run('seen')}>{t('notNow')}</button> : <><SeatRow /><TasksRow /></>}
     </section>
   );
 }
 
-function AlertCard({ large }: { large: boolean }) {
+function AlertCard() {
   const { s, t } = useApp();
   const { timer } = s;
   return (
-    <section className={large ? 'card amber large' : 'card amber'} role="alert">
-      <Friend pose="stretch" width={large ? 230 : 170} />
-      <h1>{t(large ? 'alertCenter' : 'alertGrown')}</h1>
-      <p>
-        {large
-          ? t('alertHow', { n: minutes(s.posture.sittingMs), m: s.settings.stayUpMin })
-          : t('sitting', { n: minutes(s.posture.sittingMs) })}
-      </p>
+    <section className="card amber large" role="alert">
+      <Friend pose="stretch" width={280} />
+      <h1>{t('alertCenter')}</h1>
+      <p>{t('alertHow', { n: minutes(s.posture.sittingMs), m: s.settings.stayUpMin })}</p>
       {timer.phase === 'break' && (
         <p>{`${t(timer.longBreak ? 'longBreak' : 'shortBreak')}: ${countdown(timer.durationMs - timer.elapsedMs)}`}</p>
       )}
       <div className="actions">
         <button type="button" className="btn dark" onClick={run('standUp')}>{t('imUp')}</button>
         <button type="button" className="btn on-amber" onClick={run('snooze')}>{t('snooze')}</button>
+        <button type="button" className="btn on-amber" onClick={run('sitDown')}>{t('satDownNow')}</button>
       </div>
     </section>
   );
@@ -218,9 +292,7 @@ function StandingCard() {
         </div>
       </div>
       <p className="soft">{t('standingHow')}</p>
-      {s.timer.phase === 'focus' && (
-        <button type="button" className="btn" onClick={run('resume')}>{t('resume')}</button>
-      )}
+      <button type="button" className="btn" onClick={run('sitDown')}>{t('satDownNow')}</button>
       <TasksRow />
     </section>
   );
@@ -231,13 +303,11 @@ function Pill({ onOpen }: { onOpen: () => void }) {
   const { timer, posture } = s;
   let pose: Pose = 'sit';
   let title = timer.title ?? '';
-  let value = clock(timer.elapsedMs);
+  let value = timer.durationMs ? clock(timer.elapsedMs) : stopwatch(timer.elapsedMs);
   let tone = 'mint';
   let progress = timer.durationMs ? timer.elapsedMs / timer.durationMs : 0;
 
-  if (posture.level > 0) {
-    [pose, title, value, tone, progress] = ['stretch', t('sitting', { n: minutes(posture.sittingMs) }), t('standUp'), 'amber', 0];
-  } else if (posture.upMs !== null) {
+  if (posture.upMs !== null) {
     [pose, title, value, progress] = ['stretch', t('standing'), countdown(posture.upMs), 1 - posture.upMs / (s.settings.stayUpMin * 60_000)];
   } else if (timer.phase === 'break') {
     [pose, title, value, tone] = ['sleep', t(timer.longBreak ? 'longBreak' : 'shortBreak'), countdown(timer.durationMs - timer.elapsedMs), 'blue'];
@@ -264,12 +334,13 @@ function Pill({ onOpen }: { onOpen: () => void }) {
 
 export function WidgetView() {
   const { s } = useApp();
-  const [anchor, setAnchor] = useState<Anchor>({ h: 'right', v: 'top', centered: false });
+  const [anchor, setAnchor] = useState<Anchor>({ h: 'right', v: 'top' });
   const [hover, setHover] = useState(false);
-  const [asking, setAsking] = useState(false);
+  const [filter, setFilter] = useState<Filter>('all');
   const surface = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; y: number; moving: boolean } | null>(null);
   const hoverTimer = useRef(0);
+  const gliding = useRef(false);
   const sound = useRef(s.settings.sound);
   sound.current = s.settings.sound;
 
@@ -281,26 +352,18 @@ export function WidgetView() {
   useEffect(() => {
     return window.api.onEvent((event) => {
       if (sound.current) chime(event);
-      if (event === 'breakEnded') setAsking(true);
     });
   }, []);
 
-  // The question waits for an alert or for the person to be back, then stays for a moment.
-  const { level, upMs } = s.posture;
-  const busy = level > 0 || upMs !== null;
-  const focusing = s.timer.phase === 'focus';
-  useEffect(() => {
-    if (!asking || busy) return;
-    if (focusing) return setAsking(false);
-    const timer = window.setTimeout(() => setAsking(false), ASK_FOR);
-    return () => window.clearTimeout(timer);
-  }, [asking, busy, focusing]);
-
   // The window lets clicks through; it only takes them while the pointer is over the widget.
+  // Changing place starts over, because the widget is no longer under the pointer.
   useEffect(() => {
     let over = false;
+    window.api.setInteractive(false);
+    setHover(false);
     const update = (now: boolean) => {
-      if (drag.current || now === over) return;
+      // A card that is passing under the pointer must not take a click.
+      if (drag.current || gliding.current || now === over) return;
       over = now;
       window.api.setInteractive(now);
       window.clearTimeout(hoverTimer.current);
@@ -326,8 +389,13 @@ export function WidgetView() {
       window.removeEventListener('blur', blur);
       window.clearTimeout(hoverTimer.current);
     };
-  }, []);
+  }, [s.centered]);
 
+  /** The size it is heading to, in case it is still stretching. */
+  function cardSize() {
+    const { offsetWidth: width, offsetHeight: height } = surface.current!.querySelector<HTMLElement>('.content:not(.leaving)')!;
+    return { width, height };
+  }
   function down(e: PointerEvent) {
     if (e.button !== 0 || (e.target as Element).closest('input, select')) return;
     drag.current = { x: e.screenX, y: e.screenY, moving: false };
@@ -349,28 +417,55 @@ export function WidgetView() {
     const d = drag.current;
     drag.current = null;
     if (!d?.moving || !surface.current) return;
-    // The size it is heading to, in case it is still stretching.
-    const { offsetWidth: width, offsetHeight: height } = surface.current.querySelector<HTMLElement>('.content:not(.leaving)')!;
-    window.api.dragEnd({ width, height });
+    window.api.dragEnd(cardSize());
     // The release after a drag is not a click on the button below.
     const stop = (e: MouseEvent) => e.stopPropagation();
     window.addEventListener('click', stop, { capture: true, once: true });
     window.setTimeout(() => window.removeEventListener('click', stop, { capture: true }));
   }
 
-  const open = hover || (asking && !busy) || level >= 2 || !s.settings.collapse;
+  const open = hover || s.centered || !s.settings.collapse;
+  const { notice: large, posture } = s;
   let id: string;
   let content: ReactNode;
   if (!open) [id, content] = ['pill', <Pill onOpen={() => setHover(true)} />];
-  else if (level > 0) [id, content] = [level === 3 ? 'alert-large' : 'alert', <AlertCard large={level === 3} />];
-  else if (upMs !== null) [id, content] = ['standing', <StandingCard />];
-  else if (s.timer.phase === 'focus') [id, content] = ['focus', <FocusCard />];
-  else if (s.timer.phase === 'choosing') [id, content] = ['choosing', <ChoosingCard />];
-  else [id, content] = ['break', <BreakCard />];
+  else if (posture.alert) [id, content] = ['alert', <AlertCard />];
+  else if (posture.upMs !== null) [id, content] = ['standing', <StandingCard />];
+  else if (s.timer.phase === 'focus') [id, content] = large ? ['back', <BackCard />] : ['focus', <FocusCard />];
+  else if (s.timer.phase === 'choosing') [id, content] = [large ? 'choosing-large' : 'choosing', <ChoosingCard large={large} filter={filter} onFilter={setFilter} />];
+  else [id, content] = [large ? 'break-large' : 'break', <BreakCard large={large} />];
+
+  // The window crosses the screen while the island stretches, so both read as one movement.
+  const spot = s.centered ? id : 'corner';
+  const lastSpot = useRef('corner');
+  useLayoutEffect(() => {
+    if (spot === lastSpot.current) return;
+    lastSpot.current = spot;
+    window.api.glideTo(spot === 'corner' ? null : cardSize());
+    if (reducedMotion()) return window.api.glideStep(1);
+    let t = 0;
+    let last = performance.now();
+    let frame = 0;
+    const step = () => {
+      const now = performance.now();
+      // After a hiccup it goes on from where it was instead of jumping ahead.
+      t = Math.min(1, t + Math.min(now - last, LONGEST_FRAME_MS) / GLIDE_MS);
+      last = now;
+      window.api.glideStep(glideAt(t));
+      gliding.current = t < 1;
+      if (t < 1) frame = requestAnimationFrame(step);
+    };
+    gliding.current = true;
+    frame = requestAnimationFrame(step);
+    return () => {
+      cancelAnimationFrame(frame);
+      gliding.current = false;
+    };
+  }, [spot]);
 
   return (
-    <div className="stage" data-h={anchor.centered ? 'center' : anchor.h} data-v={anchor.centered ? 'center' : anchor.v}>
-      <Island id={id} compact={!open} amber={level > 0} shell={surface} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
+    <div className="stage" data-h={anchor.h} data-v={anchor.v}>
+      <Island id={id} compact={!open} amber={posture.alert} shell={surface} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
         {content}
       </Island>
     </div>

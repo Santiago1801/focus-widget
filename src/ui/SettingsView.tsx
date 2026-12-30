@@ -113,8 +113,6 @@ export function SettingsView() {
           <h2>{t('backCare')}</h2>
           <NumberRow name="standEveryMin" />
           <NumberRow name="stayUpMin" />
-          <NumberRow name="alertGrowsMin" />
-          <NumberRow name="alertCentersMin" />
         </section>
         <section>
           <h2>{t('widget')}</h2>

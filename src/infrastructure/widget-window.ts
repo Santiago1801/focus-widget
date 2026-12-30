@@ -1,5 +1,5 @@
 import { BrowserWindow, screen, type BrowserWindowConstructorOptions } from 'electron';
-import { cardRect, centered, settle, stageBounds, type Placement, type Size } from '../domain/placement';
+import { between, cardRect, centered, settle, stageBounds, type Placement, type Rect, type Size } from '../domain/placement';
 import type { Anchor } from '../shared/api';
 
 const PILL: Size = { width: 204, height: 64 };
@@ -12,6 +12,9 @@ export class WidgetWindow {
   readonly win: BrowserWindow;
   private place: Placement;
   private isCentered = false;
+  /** The card shown in the center, and the screen it is shown on. */
+  private center: { card: Size; area: Rect } | null = null;
+  private glide: { from: Rect; to: Rect } | null = null;
   private drag: { cursor: Electron.Point; place: Placement } | null = null;
 
   constructor(
@@ -44,7 +47,7 @@ export class WidgetWindow {
   }
 
   get anchor(): Anchor {
-    return { h: this.place.h, v: this.place.v, centered: this.isCentered };
+    return { h: this.place.h, v: this.place.v };
   }
 
   setInteractive(on: boolean): void {
@@ -52,7 +55,7 @@ export class WidgetWindow {
   }
 
   applyLevel(): void {
-    // The centered alert must be seen even when the widget is not always on top.
+    // A centered notice must be seen even when the widget is not always on top.
     if (this.isCentered) this.win.setAlwaysOnTop(true, 'screen-saver');
     else this.win.setAlwaysOnTop(this.rules.onTop(), 'floating');
   }
@@ -62,8 +65,27 @@ export class WidgetWindow {
     this.isCentered = on;
     this.drag = null;
     this.applyLevel();
-    this.refresh();
     if (on) this.win.showInactive();
+  }
+
+  /** The widget draws each step, so that the window moves in time with the card it holds. */
+  glideTo(card: Size | null): void {
+    if ((card !== null) !== this.isCentered) return;
+    // The center is that of the screen in use, which may not be the one with the widget.
+    const area = this.center?.area ?? screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+    this.center = card && { card, area };
+    this.glide = { from: this.win.getBounds(), to: this.target() };
+  }
+
+  glideStep(part: number): void {
+    if (!this.glide) return;
+    const { from, to } = this.glide;
+    if (part >= 1) this.glide = null;
+    this.win.setBounds(part >= 1 ? to : between(from, to, part));
+  }
+
+  private target(): Rect {
+    return stageBounds(this.center ? centered(this.place, this.center.card, this.center.area) : this.place);
   }
 
   reset(): void {
@@ -72,7 +94,7 @@ export class WidgetWindow {
   }
 
   dragStart(): void {
-    if (!this.isCentered) this.drag = { cursor: screen.getCursorScreenPoint(), place: this.place };
+    if (!this.isCentered && !this.glide) this.drag = { cursor: screen.getCursorScreenPoint(), place: this.place };
   }
 
   dragMove(): void {
@@ -101,8 +123,9 @@ export class WidgetWindow {
 
   private refresh(): void {
     if (this.win.isDestroyed()) return;
-    const area = this.areaAt(cardRect(this.place, PILL));
-    this.win.setBounds(this.isCentered ? centered(area) : stageBounds(this.place));
+    this.glide = null;
+    if (this.center) this.center.area = screen.getDisplayNearestPoint(this.center.area).workArea;
+    this.win.setBounds(this.target());
     this.win.webContents.send('anchor', this.anchor);
   }
 

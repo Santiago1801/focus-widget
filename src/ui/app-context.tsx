@@ -29,6 +29,12 @@ export function clock(ms: number): string {
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
 }
 
+/** Time without an end can go on for hours. */
+export function stopwatch(ms: number): string {
+  const hours = Math.floor(ms / 3_600_000);
+  return hours ? `${hours}:${clock(ms % 3_600_000).padStart(5, '0')}` : clock(ms);
+}
+
 /** Remaining time rounds up, so it reaches zero only at the end. */
 export const countdown = (ms: number) => clock(Math.ceil(ms / 1000) * 1000);
 export const minutes = (ms: number) => Math.floor(ms / 60_000);

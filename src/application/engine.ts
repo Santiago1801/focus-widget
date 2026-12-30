@@ -2,7 +2,7 @@ import { addDays, dayOf, splitByDay, weekday } from '../domain/day';
 import * as G from '../domain/goals';
 import * as P from '../domain/posture';
 import { DEFAULT_SETTINGS, mergeSettings, type Settings } from '../domain/settings';
-import { isTitleValid, tasksFor, type Task } from '../domain/tasks';
+import { isTitleValid, plannedMs, tasksFor, untimedMs, type Task } from '../domain/tasks';
 import * as T from '../domain/timer';
 import type { Command, CommandResult } from './commands';
 import type { Ports } from './ports';
@@ -22,9 +22,14 @@ export class Engine {
   private tasks: Task[];
   private progress: Record<string, G.GoalProgress>;
   private unsaved = new Map<string, { goalId: string; day: string }>();
+  private unsavedTasks = new Set<string>();
   private lastTick: number;
   private lastSave: number;
   private asleepSince: number | null = null;
+  /** Something ended, and the person has not responded to what comes next. */
+  private notice = false;
+  /** Standing time ended by itself, so nobody knows yet when the person sat down. */
+  private returning = false;
 
   constructor(
     private readonly ports: Ports,
@@ -80,14 +85,28 @@ export class Engine {
 
   private advance(now: number): void {
     this.lastTick = now;
+    const counting = this.timer.breakAtMs !== null;
     const r = T.tick(this.timer, now, this.settings);
     this.timer = r.timer;
-    if (r.focused) this.credit(r.timer.goalId, r.focused.from, r.focused.to);
-    if (r.event) this.onEvent(r.event);
+    if (r.focused) {
+      this.credit(r.timer.goalId, r.focused.from, r.focused.to);
+      this.spend(r.timer.taskId, r.focused.to - r.focused.from);
+    }
+    if (r.event === 'focusEnded') this.timer = { ...this.timer, held: this.hold(now, counting) };
+    if (r.event) {
+      this.notice = true;
+      this.onEvent(r.event);
+    }
 
     const p = P.advance(this.posture, now, this.ports.idleMs(), this.settings, this.breakSpan());
     this.posture = p.posture;
-    if (p.event === 'satDown' && this.timer.pauseReason === 'standing') this.timer = T.resume(this.timer, now);
+    if (p.event === 'satDown') {
+      this.returning = true;
+      // The person may not be back yet, so focus waits for them.
+      if (this.timer.pauseReason === 'standing') this.notice = true;
+      this.timer = T.noLongerStanding(this.timer, 'user');
+      if (this.timer.phase === 'choosing' || this.timer.phase === 'breakReady') this.notice = true;
+    }
     if (p.event) this.onEvent(p.event);
 
     if (r.event || p.event || now - this.lastSave >= SAVE_EVERY_MS || now < this.lastSave) this.save();
@@ -103,14 +122,23 @@ export class Engine {
   private credit(goalId: string | null, from: number, to: number): void {
     const goal = this.goals.find((g) => g.id === goalId);
     if (!goal) return;
+    for (const { day, ms } of splitByDay(from, to)) this.creditDay(goal, day, ms);
+  }
+
+  private creditDay(goal: G.Goal, day: string, ms: number): void {
     const days = (this.progress[goal.id] ??= {});
-    for (const { day, ms } of splitByDay(from, to)) {
-      const before = days[day];
-      const after = G.addProgress(goal, before, ms);
-      days[day] = after;
-      this.unsaved.set(`${goal.id} ${day}`, { goalId: goal.id, day });
-      if (after.met && !before?.met) this.accessories = G.earned(this.accessories, G.streak(goal, days, day));
-    }
+    const before = days[day];
+    const after = G.addProgress(goal, before, ms);
+    days[day] = after;
+    this.unsaved.set(`${goal.id} ${day}`, { goalId: goal.id, day });
+    if (after.met && !before?.met) this.accessories = G.earned(this.accessories, G.streak(goal, days, day));
+  }
+
+  private spend(taskId: string | null, ms: number): void {
+    const i = this.tasks.findIndex((t) => t.id === taskId);
+    if (i < 0) return;
+    this.tasks[i] = { ...this.tasks[i]!, spentMs: this.tasks[i]!.spentMs + ms };
+    this.unsavedTasks.add(this.tasks[i]!.id);
   }
 
   /** Writes everything that changes with time. */
@@ -125,12 +153,14 @@ export class Engine {
       const p = this.progress[goalId]?.[day];
       if (p) store.saveProgress(goalId, day, p);
     }
+    for (const t of this.tasks) if (this.unsavedTasks.has(t.id)) store.saveTask(t);
     store.saveDoc('timer', this.timer);
     store.saveDoc('accessories', this.accessories);
   }
 
   private saved(): void {
     this.unsaved.clear();
+    this.unsavedTasks.clear();
     this.lastSave = this.ports.now();
   }
 
@@ -141,7 +171,10 @@ export class Engine {
     let result: CommandResult = { ok: false };
     try {
       this.ports.store.atomic(() => {
+        const { phase } = this.timer;
         result = this.apply(c);
+        // Whatever ended, what comes next is asked right away.
+        if (this.timer.phase !== phase) this.notice = this.timer.phase === 'choosing';
         if (result.ok) this.write();
       });
     } catch (error) {
@@ -153,12 +186,13 @@ export class Engine {
   }
 
   private checkpoint(): () => void {
-    const { settings, timer, posture, accessories } = this;
+    const { settings, timer, posture, accessories, notice, returning } = this;
     const goals = [...this.goals];
     const tasks = [...this.tasks];
     const unsaved = new Map(this.unsaved);
+    const unsavedTasks = new Set(this.unsavedTasks);
     const progress = Object.fromEntries(Object.entries(this.progress).map(([id, days]) => [id, { ...days }]));
-    return () => void Object.assign(this, { settings, timer, posture, accessories, goals, tasks, unsaved, progress });
+    return () => void Object.assign(this, { settings, timer, posture, accessories, notice, returning, goals, tasks, unsaved, unsavedTasks, progress });
   }
 
   private apply(c: Command): CommandResult {
@@ -169,11 +203,19 @@ export class Engine {
 
     switch (c.type) {
       case 'startTask': {
-        const task = this.tasks.find((t) => t.id === c.id && t.doneDay === null);
-        if (!task) return no;
-        const minutes = this.goals.find((g) => g.id === task.goalId)?.focusMin ?? this.settings.focusMin;
-        this.timer = T.startFocus(this.timer, now, { taskId: task.id, goalId: task.goalId, minutes });
-        if (this.posture.upUntil !== null) this.posture = P.sitDown(now);
+        const focus = this.focusOn(c.id, null, now);
+        if (!focus) return no;
+        this.timer = focus;
+        this.notice = false;
+        this.seated(now);
+        return ok;
+      }
+      case 'startGoal': {
+        const focus = this.focusOn(null, c.id, now);
+        if (!focus) return no;
+        this.timer = focus;
+        this.notice = false;
+        this.seated(now);
         return ok;
       }
       case 'pause':
@@ -181,30 +223,58 @@ export class Engine {
         return ok;
       case 'resume':
         this.timer = T.resume(this.timer, now);
-        if (this.posture.upUntil !== null) this.posture = P.sitDown(now);
+        this.notice = false;
+        this.seated(now);
         return ok;
       case 'finishTask':
         return this.timer.phase === 'focus' && this.timer.taskId ? this.setDone(this.timer.taskId, true) : no;
+      case 'cancel':
+        if (this.timer.phase !== 'focus') return no;
+        this.timer = T.toChoosing(this.timer);
+        return ok;
+      case 'takeBreak':
+        if (this.timer.phase !== 'focus') return no;
+        this.timer = T.startBreak({ ...this.timer, held: this.hold(now, this.timer.breakAtMs !== null) }, now, this.settings);
+        this.notice = false;
+        return ok;
       case 'startBreak':
         if (this.timer.phase !== 'breakReady') return no;
         this.timer = T.startBreak(this.timer, now, this.settings);
         return ok;
       case 'skipBreak':
         if (this.timer.phase !== 'break' && this.timer.phase !== 'breakReady') return no;
-        this.timer = T.toChoosing(this.timer);
+        this.timer = T.resume(T.afterBreak(this.timer), now);
+        this.seated(now);
         return ok;
       case 'standUp':
         this.posture = P.standUp(now, this.settings);
+        this.returning = false;
         this.timer = T.pause(this.timer, 'standing');
+        this.alertAnswered();
         return ok;
       case 'snooze':
-        if (P.alertLevel(this.posture, now, this.settings) === 0) return no;
+        if (!P.isAlerting(this.posture)) return no;
         this.posture = P.snooze(this.posture, now);
+        this.alertAnswered();
+        return ok;
+      case 'sitDown':
+        if (this.posture.upUntil !== null && this.timer.phase !== 'break') this.notice = true;
+        if (P.isAlerting(this.posture)) this.alertAnswered();
+        if (this.timer.pauseReason === 'standing') {
+          this.timer = T.resume(this.timer, now);
+          this.notice = false;
+        }
+        this.posture = P.sitDown(now);
+        this.returning = false;
+        return ok;
+      case 'seen':
+        this.notice = false;
+        this.seated(now);
         return ok;
       case 'addTask': {
         if (!isTitleValid(c.title)) return no;
         const goalId = this.goals.some((g) => g.id === c.goalId) ? c.goalId : null;
-        const task: Task = { id: this.ports.newId(), title: c.title.trim(), goalId, createdDay: dayOf(now), doneDay: null };
+        const task: Task = { id: this.ports.newId(), title: c.title.trim(), goalId, createdDay: dayOf(now), doneDay: null, minutes: c.minutes ?? null, spentMs: 0, addedMs: 0 };
         this.tasks.push(task);
         store.saveTask(task);
         return ok;
@@ -243,7 +313,12 @@ export class Engine {
         this.tasks = this.tasks.map((t) => (t.goalId === c.id ? { ...t, goalId: null } : t));
         delete this.progress[c.id];
         for (const [key, v] of this.unsaved) if (v.goalId === c.id) this.unsaved.delete(key);
-        if (this.timer.goalId === c.id) this.timer = { ...this.timer, goalId: null };
+        if (this.timer.goalId === c.id) {
+          if (this.timer.held?.taskId === null) this.timer = { ...this.timer, held: null };
+          else if (this.timer.held) this.timer = { ...this.timer, held: { ...this.timer.held, goalId: null } };
+          const alone = this.timer.phase === 'focus' && this.timer.taskId === null;
+          this.timer = alone ? T.toChoosing(this.timer) : { ...this.timer, goalId: null };
+        }
         store.deleteGoal(c.id);
         return ok;
       case 'setSettings':
@@ -251,6 +326,51 @@ export class Engine {
         store.saveDoc('settings', this.settings);
         return ok;
     }
+  }
+
+  /** Answering after standing means being back in the chair. */
+  private seated(now: number): void {
+    if (this.posture.upUntil !== null || this.returning) this.posture = P.sitDown(now);
+    this.returning = false;
+  }
+
+  /** The alert already mentions a running break; a question it was hiding is still to be asked. */
+  private alertAnswered(): void {
+    if (this.timer.phase === 'break') this.notice = false;
+  }
+
+  /** Focus on a task, or on a goal itself, for as long as it needs today. */
+  private focusOn(taskId: string | null, goalId: string | null, now: number): T.Timer | null {
+    const task = this.tasks.find((t) => t.id === taskId && t.doneDay === null);
+    const goal = this.goals.find((g) => g.id === (task ? task.goalId : goalId));
+    const focusMin = goal?.focusMin ?? this.settings.focusMin;
+    if (task) {
+      const target = { taskId: task.id, goalId: task.goalId };
+      const minutes = Math.ceil(plannedMs(task) / 60_000);
+      // With a length it runs through, as a meeting does. Without one it counts up from the time it has.
+      return T.startFocus(this.timer, now, minutes ? { ...target, minutes } : { ...target, minutes: 0, elapsedMs: task.spentMs, breakAfterMin: focusMin });
+    }
+    if (taskId !== null || !goal) return null;
+    const left = Math.ceil(this.today(goal, dayOf(now)).leftMs / 60_000);
+    return T.startFocus(this.timer, now, { taskId: null, goalId: goal.id, minutes: Math.min(focusMin, left || Infinity) });
+  }
+
+  /** What to go on with after a break, or nothing if it already had all its time. */
+  private hold(now: number, counting: boolean): T.Timer | null {
+    const { taskId, goalId } = this.timer;
+    const task = this.tasks.find((t) => t.id === taskId);
+    const goal = this.goals.find((g) => g.id === goalId);
+    const complete = task ? !counting && plannedMs(task) === 0 : !goal || this.today(goal, dayOf(now)).leftMs === 0;
+    const focus = complete ? null : this.focusOn(taskId, goalId, now);
+    return focus && T.pause(focus, 'break');
+  }
+
+  /** Pending tasks of the goal take their part of the day; the rest is for the goal itself. */
+  private today(goal: G.Goal, day: string): { todayMs: number; leftMs: number; inTasksMs: number } {
+    const todayMs = this.progress[goal.id]?.[day]?.ms ?? 0;
+    const own = tasksFor(this.tasks, day, this.settings.carryOver).filter((t) => t.goalId === goal.id);
+    const inTasksMs = own.reduce((sum, t) => sum + plannedMs(t), 0);
+    return { todayMs, inTasksMs, leftMs: Math.max(0, goal.minutes * 60_000 - todayMs - inTasksMs) };
   }
 
   private recheck(goal: G.Goal, day: string): void {
@@ -263,7 +383,19 @@ export class Engine {
   private setDone(id: string, done: boolean): CommandResult {
     const i = this.tasks.findIndex((t) => t.id === id);
     if (i < 0) return { ok: false };
-    const task: Task = { ...this.tasks[i]!, doneDay: done ? dayOf(this.ports.now()) : null };
+    const before = this.tasks[i]!;
+    if (done === (before.doneDay !== null)) return { ok: true };
+    const goal = this.goals.find((g) => g.id === before.goalId);
+    const day = before.doneDay ?? dayOf(this.ports.now());
+    const timed = this.timer.phase === 'focus' && this.timer.taskId === id;
+    const addedMs = done && goal && !timed ? untimedMs(before) : 0;
+    if (goal && addedMs > 0) this.creditDay(goal, day, addedMs);
+    if (goal && before.addedMs > 0) {
+      const days = (this.progress[goal.id] ??= {});
+      days[day] = G.removeProgress(goal, days[day], before.addedMs);
+      this.unsaved.set(`${goal.id} ${day}`, { goalId: goal.id, day });
+    }
+    const task: Task = { ...before, doneDay: done ? day : null, addedMs };
     this.tasks[i] = task;
     this.ports.store.saveTask(task);
     if (done) this.dropTask(id);
@@ -273,6 +405,18 @@ export class Engine {
   /** A task that is finished or deleted stops being the one in focus. */
   private dropTask(id: string): void {
     if (this.timer.phase === 'focus' && this.timer.taskId === id) this.timer = T.toChoosing(this.timer);
+    if (this.timer.held?.taskId === id) this.timer = { ...this.timer, held: null };
+  }
+
+  private titleOf({ taskId, goalId }: T.Timer): string | null {
+    return (taskId ? this.tasks.find((t) => t.id === taskId)?.title : this.goals.find((g) => g.id === goalId)?.name) ?? null;
+  }
+
+  private breakInMs(): number | null {
+    const { phase, taskId, durationMs, elapsedMs, breakAtMs } = this.timer;
+    if (phase !== 'focus') return null;
+    if (breakAtMs) return breakAtMs - elapsedMs;
+    return taskId === null ? durationMs - elapsedMs : null;
   }
 
   snapshot(): Snapshot {
@@ -283,6 +427,9 @@ export class Engine {
     const { settings, timer, posture } = this;
     const due = posture.snoozedUntil ?? (posture.sittingSince ?? now) + settings.standEveryMin * 60_000;
     const reward = G.nextReward(this.accessories);
+    const alert = P.isAlerting(posture);
+    // The stand-up alert goes first, and nobody is asked anything while standing.
+    const notice = this.notice && !alert && posture.upUntil === null;
     return {
       today,
       settings,
@@ -293,22 +440,28 @@ export class Engine {
         running: timer.countedTo !== null,
         pauseReason: timer.pauseReason,
         longBreak: timer.longBreak,
+        breakInMs: this.breakInMs(),
+        held: timer.held && this.titleOf(timer.held),
         taskId: timer.taskId,
-        title: this.tasks.find((t) => t.id === timer.taskId)?.title ?? null,
+        title: this.titleOf(timer),
         goalId: timer.goalId,
       },
       posture: {
-        level: P.alertLevel(posture, now, settings),
+        alert,
         sittingMs: posture.sittingSince === null ? 0 : now - posture.sittingSince,
         dueInMs: posture.sittingSince === null ? null : Math.max(0, due - now),
         upMs: posture.upUntil === null ? null : Math.max(0, posture.upUntil - now),
       },
+      notice,
+      centered: alert || notice,
       tasks: tasksFor(this.tasks, today, settings.carryOver).map((t) => ({
         id: t.id,
         title: t.title,
         goalId: t.goalId,
         goalName: (t.goalId && name.get(t.goalId)) || null,
         done: t.doneDay !== null,
+        minutes: t.minutes,
+        spentMs: t.spentMs,
         carried: t.createdDay < today,
       })),
       goals: this.goals.map((g) => {
@@ -320,7 +473,7 @@ export class Engine {
           focusMin: g.focusMin,
           days: G.currentDays(g),
           streak: G.streak(g, days, today),
-          todayMs: days[today]?.ms ?? 0,
+          ...this.today(g, today),
           plannedToday: G.isPlanned(g, today),
           week: Array.from({ length: 7 }, (_, i) => {
             const day = addDays(monday, i);

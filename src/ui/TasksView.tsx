@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { useApp } from './app-context';
+import { minutes, useApp } from './app-context';
 import { Icon } from './components/Icon';
 import { NewTaskForm } from './components/NewTaskForm';
 
@@ -36,7 +36,7 @@ export function TasksView() {
                   <input type="checkbox" checked={task.done} onChange={() => void window.api.run({ type: 'toggleTask', id: task.id })} />
                   <span className="task-text">
                     <b>{task.title}</b>
-                    <span className="soft">{(task.goalName ?? t('noGoal')) + (task.carried ? `, ${t('carried')}` : '')}</span>
+                    <span className="soft">{[task.goalName ?? t('noGoal'), task.minutes !== null && t('minutes', { n: task.minutes }), task.spentMs >= 60_000 && t('spent', { n: minutes(task.spentMs) }), task.carried && t('carried')].filter(Boolean).join(', ')}</span>
                   </span>
                 </label>
                 {current && <span className="tag">{t('inFocus')}</span>}

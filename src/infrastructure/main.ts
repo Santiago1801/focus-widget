@@ -4,6 +4,7 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, powerMonitor, T
 import { parseCommand } from '../application/commands';
 import { Engine, type AppEvent } from '../application/engine';
 import type { Snapshot } from '../application/snapshot';
+import type { Size } from '../domain/placement';
 import type { View } from '../shared/api';
 import { translator } from '../shared/i18n';
 import { SqliteStore } from './sqlite-store';
@@ -32,6 +33,11 @@ function load(win: BrowserWindow, view: View): void {
   const dev = process.env.ELECTRON_RENDERER_URL;
   if (dev && !app.isPackaged) void win.loadURL(`${dev}?view=${view}`);
   else void win.loadFile(join(import.meta.dirname, '../renderer/index.html'), { query: { view } });
+}
+
+function isSize(v: unknown): v is Size {
+  const { width, height } = (v ?? {}) as Record<string, unknown>;
+  return typeof width === 'number' && typeof height === 'number' && width > 0 && height > 0;
 }
 
 function start(): void {
@@ -116,7 +122,7 @@ function start(): void {
     last = engine.snapshot();
     if (widget.win.isDestroyed()) return;
     if (before !== last.settings) applySettings(before);
-    widget.setCentered(last.posture.level === 3);
+    widget.setCentered(last.centered);
     for (const win of [widget.win, ...panels.values()]) win.webContents.send('snapshot', last);
   }
 
@@ -155,10 +161,9 @@ function start(): void {
   on('interactive', (_, value) => widget.setInteractive(value === true));
   on('drag-start', () => widget.dragStart());
   on('drag-move', () => widget.dragMove());
-  on('drag-end', (_, card) => {
-    const { width, height } = (card ?? {}) as Record<string, unknown>;
-    if (typeof width === 'number' && typeof height === 'number' && width > 0 && height > 0) widget.dragEnd({ width, height });
-  });
+  on('drag-end', (_, card) => isSize(card) && widget.dragEnd(card));
+  on('glide-to', (_, card) => (card === null || isSize(card)) && widget.glideTo(card));
+  on('glide-step', (_, part) => typeof part === 'number' && Number.isFinite(part) && widget.glideStep(part));
 
   const step = (work: () => void) => () => {
     guard(work);

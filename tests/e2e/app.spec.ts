@@ -81,6 +81,7 @@ test('goal, task, focus, automatic break and next task', async () => {
   const tasks = await view('tasks');
   await tasks.getByLabel('Nueva tarea').fill('Apuntes de la unidad 4');
   await tasks.getByLabel('Meta').selectOption({ label: 'Inglés' });
+  await tasks.getByLabel('Minutos').fill('5');
   await tasks.getByRole('button', { name: 'Agregar' }).click();
   await tasks.getByLabel('Nueva tarea').fill('Pagar internet');
   await tasks.getByLabel('Meta').selectOption('');
@@ -96,14 +97,14 @@ test('goal, task, focus, automatic break and next task', async () => {
   await surface.hover();
   await expect(widget.getByText('¿Qué vas a hacer ahora?')).toBeVisible();
   await shot(widget, 'choosing');
-  await widget.locator('.choice').click();
+  await widget.locator('.choice', { hasText: 'Apuntes' }).click();
   await expect(widget.getByText('1 de 2 hechas')).toBeVisible();
   await shot(widget, 'focus');
   await widget.mouse.move(2, 490);
   await shot(widget, 'pill-focus');
 
   await advance(300);
-  await expect(widget.locator('.pill')).toContainText('Descanso corto');
+  await expect(widget.locator('.card.large')).toContainText('Descanso corto');
   await expect(settings.getByText('5 de 5 min hoy')).toBeVisible();
   await expect(settings.getByText('1 día', { exact: true })).toBeVisible();
   await shot(settings, 'settings');
@@ -134,34 +135,228 @@ test('sleep pauses focus, and everything is there after a restart', async () => 
   await expect(again.locator('.time strong')).toHaveText(/^1:4\d$/);
 });
 
-test('stand-up alert changes color, grows and goes to the center', async () => {
+test('stand-up alert goes to the center', async () => {
   const settings = await view('settings');
   await setNumber(settings, 'Levantarse cada', '5');
   const widget = await view('widget');
   const bounds = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('view=widget'))!.getBounds());
   const before = await bounds();
   await advance(300);
-  await expect(widget.locator('.pill.amber')).toContainText('Levántate');
-  await shot(widget, 'alert-1');
-  await advance(60);
-  await expect(widget.getByText('Tu espalda necesita un descanso')).toBeVisible();
+  await expect(widget.getByText('Levántate y estírate')).toBeVisible();
+  await expect.poll(bounds).not.toEqual(before);
   const up = widget.getByRole('button', { name: 'Ya me levanté' });
   const colors = await up.evaluate((b) => [getComputedStyle(b).color, getComputedStyle(b).backgroundColor]);
   expect(colors[0]).not.toBe(colors[1]);
   await shot(widget, 'alert-2');
-  await advance(120);
-  await expect(widget.getByText('Levántate y estírate')).toBeVisible();
-  expect(await bounds()).not.toEqual(before);
-  await shot(widget, 'alert-3');
   await widget.getByRole('button', { name: 'Ya me levanté' }).click();
   await expect(widget.locator('.island')).toContainText('De pie');
   await expect.poll(bounds).toEqual(before);
 });
 
+test('whatever ends, what comes next is large in the center', async () => {
+  const widget = await view('widget');
+  await widget.evaluate(async () => {
+    await window.api.run({ type: 'setSettings', patch: { focusMin: 5, shortBreakMin: 2 } });
+    for (const title of ['Unit 4', 'Unit 5', 'Unit 6']) await window.api.run({ type: 'addTask', title, goalId: null, minutes: 5 });
+    await window.api.run({ type: 'startTask', id: (await window.api.snapshot()).tasks[0]!.id });
+  });
+  const bounds = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('view=widget'))!.getBounds());
+  /** The whole card fits in the window. */
+  const fits = async () => {
+    const box = (await widget.locator('.island').boundingBox())!;
+    const { width, height } = await bounds();
+    expect(box.width).toBeGreaterThan(550);
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(width);
+    expect(box.y + box.height).toBeLessThanOrEqual(height);
+  };
+  const corner = await bounds();
+  await advance(300);
+  await expect(widget.locator('.card.large')).toContainText('Descanso corto');
+  await expect.poll(bounds).not.toEqual(corner);
+  await fits();
+  await shot(widget, 'break-large');
+  await widget.getByRole('button', { name: 'Entendido' }).click();
+  await expect.poll(bounds).toEqual(corner);
+  await expect(widget.locator('.pill')).toContainText('Descanso corto');
+
+  await advance(120);
+  await expect(widget.locator('.card.large')).toContainText('¿Qué vas a hacer ahora?');
+  await fits();
+  await shot(widget, 'choosing-large');
+  await widget.locator('.choice').first().click();
+  await expect.poll(bounds).toEqual(corner);
+  await expect(widget.locator('.pill')).toContainText('Unit 4');
+
+  await widget.mouse.move(2, 490);
+  await widget.locator('.island').hover();
+  await expect(widget.getByRole('button', { name: 'Dejar y elegir otra' })).toBeVisible();
+  await shot(widget, 'focus-cancel');
+  await widget.getByRole('button', { name: 'Dejar y elegir otra' }).click();
+  await expect(widget.locator('.card.large .choice')).toHaveCount(3);
+  await expect.poll(bounds).not.toEqual(corner);
+  await widget.locator('.choice', { hasText: 'Unit 5' }).click();
+  await expect(widget.locator('.pill')).toContainText('Unit 5');
+
+  await widget.evaluate(() => window.api.run({ type: 'standUp' }));
+  await expect.poll(bounds).toEqual(corner);
+  await advance(181);
+  await expect(widget.locator('.card.large')).toContainText('¿Seguimos con esto?');
+  await expect(widget.locator('.card.large')).toContainText('de 5 min');
+  await fits();
+  await shot(widget, 'back-large');
+  await widget.getByRole('button', { name: 'Continuar' }).click();
+  await expect.poll(bounds).toEqual(corner);
+  await expect(widget.locator('.pill')).toContainText('Unit 5');
+});
+
+test('a goal starts with one click, without the hour its meeting takes', async () => {
+  const widget = await view('widget');
+  await widget.evaluate(async () => {
+    const days = Array(7).fill(true);
+    await window.api.run({ type: 'addGoal', goal: { name: 'Proyectos', minutes: 240, focusMin: 50, days } });
+    await window.api.run({ type: 'addGoal', goal: { name: 'Inglés', minutes: 30, focusMin: null, days } });
+  });
+  await widget.locator('.island').hover();
+  await widget.locator('.tasks-row').click();
+  const tasks = await view('tasks');
+  for (const [title, length] of [['Reunión', '60'], ['Correos', ''], ['Informe', '']] as const) {
+    await tasks.getByLabel('Nueva tarea').fill(title);
+    await tasks.getByLabel('Meta').selectOption({ label: 'Proyectos' });
+    await tasks.getByLabel('Minutos').fill(length);
+    await tasks.getByRole('button', { name: 'Agregar' }).click();
+    await expect(tasks.getByText(title, { exact: true })).toBeVisible();
+  }
+  await expect(tasks.getByText('Proyectos, 60 min')).toBeVisible();
+  await expect(tasks.getByText('Sin minutos, la tarea cuenta el tiempo que le dedicas.')).toBeVisible();
+  await shot(tasks, 'tasks-minutes');
+  await widget.mouse.move(2, 490);
+  await widget.locator('.island').hover();
+  const goal = widget.locator('.choice', { hasText: 'Meta, 180 min + 60 en tareas' });
+  await expect(goal).toBeVisible();
+  const box = (await widget.locator('.island').boundingBox())!;
+  expect(box.y + box.height).toBeLessThanOrEqual(636);
+  await shot(widget, 'choosing-goals');
+  // Filters tell goals from tasks, and the card stays the same size.
+  const kinds = async (goals: number, all: number) => {
+    await expect(widget.locator('.choice')).toHaveCount(all);
+    await expect(widget.locator('.choice', { hasText: 'Meta, ' })).toHaveCount(goals);
+    expect((await widget.locator('.island').boundingBox())!.height).toBe(box.height);
+  };
+  await kinds(2, 5);
+  await widget.getByRole('button', { name: 'Metas 2' }).click();
+  await kinds(2, 2);
+  await shot(widget, 'filter-goals');
+  await widget.getByRole('button', { name: 'Tareas 3', exact: true }).click();
+  await kinds(0, 3);
+  await widget.getByRole('button', { name: 'Todo 5' }).click();
+  await kinds(2, 5);
+  // Choices that do not fit are reached by scrolling.
+  await widget.locator('.choice', { hasText: 'Informe' }).scrollIntoViewIfNeeded();
+  await expect(widget.locator('.choice', { hasText: 'Informe' })).toBeInViewport();
+  await goal.click();
+  await expect(widget.locator('.title')).toHaveText('Proyectos');
+  await expect(widget.locator('.time')).toContainText('de 50');
+  await widget.getByRole('button', { name: 'Dejar y elegir otra' }).click();
+  await expect(widget.locator('.card.large')).toContainText('Proyectos');
+  await shot(widget, 'choosing-goals-large');
+  const large = (await widget.locator('.island').boundingBox())!;
+  expect(large.y).toBeGreaterThanOrEqual(0);
+  expect(large.y + large.height).toBeLessThanOrEqual(660);
+});
+
+test('the widget glides to the center and back instead of jumping', async () => {
+  const widget = await view('widget');
+  await widget.emulateMedia({ reducedMotion: 'no-preference' });
+  await widget.evaluate(async () => {
+    await window.api.run({ type: 'addTask', title: 'Unit 4', goalId: null });
+    await window.api.run({ type: 'startTask', id: (await window.api.snapshot()).tasks[0]!.id });
+  });
+  /** Every place the window goes through after a command. */
+  const path = async (type: 'cancel' | 'seen') => {
+    await app.evaluate(({ BrowserWindow }) => {
+      const win = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('view=widget'))!;
+      const g = globalThis as unknown as { path: Electron.Rectangle[] };
+      g.path = [win.getBounds()];
+      win.removeAllListeners('move');
+      win.on('move', () => g.path.push(win.getBounds()));
+    });
+    await widget.evaluate((t) => window.api.run({ type: t }), type);
+    await widget.waitForTimeout(1800);
+    return app.evaluate(() => (globalThis as unknown as { path: Electron.Rectangle[] }).path);
+  };
+  const smooth = (places: Electron.Rectangle[]) => {
+    const [first, last] = [places[0]!, places.at(-1)!];
+    const total = Math.hypot(last.x - first.x, last.y - first.y);
+    expect(total).toBeGreaterThan(200);
+    expect(new Set(places.map((p) => `${p.x} ${p.y}`)).size).toBeGreaterThan(15);
+    const steps = places.slice(1).map((p, i) => Math.hypot(p.x - places[i]!.x, p.y - places[i]!.y));
+    expect(Math.max(...steps)).toBeLessThan(total / 4);
+    // Resizing a transparent window makes it flicker.
+    expect(new Set(places.map((p) => `${p.width} ${p.height}`)).size).toBe(1);
+  };
+  const there = await path('cancel');
+  smooth(there);
+  const card = (await widget.locator('.island').boundingBox())!;
+  const area = await app.evaluate(({ screen }) => screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea);
+  const end = there.at(-1)!;
+  expect(Math.abs(end.x + card.x + card.width / 2 - (area.x + area.width / 2))).toBeLessThan(2);
+  expect(Math.abs(end.y + card.y + card.height / 2 - (area.y + area.height / 2))).toBeLessThan(2);
+  const back = await path('seen');
+  smooth(back);
+  expect(back.at(-1)).toEqual(there[0]);
+});
+
+test('a break pauses the goal, and then offers to go on with it', async () => {
+  const widget = await view('widget');
+  await widget.evaluate(async () => {
+    await window.api.run({ type: 'setSettings', patch: { focusMin: 5, shortBreakMin: 1 } });
+    await window.api.run({ type: 'addGoal', goal: { name: 'Proyectos', minutes: 240, focusMin: null, days: Array(7).fill(true) } });
+    await window.api.run({ type: 'startGoal', id: (await window.api.snapshot()).goals[0]!.id });
+  });
+  await widget.locator('.island').hover();
+  await expect(widget.getByText('Descanso en 5 min')).toBeVisible();
+  await shot(widget, 'focus-break');
+  await widget.getByRole('button', { name: 'Descansar' }).click();
+  await expect(widget.locator('.island')).toContainText('En pausa: Proyectos');
+  await advance(61);
+  const large = widget.locator('.card.large');
+  await expect(large).toContainText('¿Seguimos con esto?');
+  await widget.getByRole('button', { name: 'Continuar' }).click();
+  await expect(widget.locator('.pill')).toContainText('Proyectos');
+  await advance(300);
+  await expect(large).toContainText('En pausa: Proyectos');
+  await shot(widget, 'break-held');
+  await widget.getByRole('button', { name: 'Saltar' }).click();
+  await expect(large).toHaveCount(0);
+  await expect(widget.locator('.pill')).toContainText('Proyectos');
+});
+
+test('a task without minutes counts its time up and keeps it', async () => {
+  const widget = await view('widget');
+  await widget.locator('.island').hover();
+  await widget.getByLabel('Nueva tarea').fill('Correos');
+  await widget.getByRole('button', { name: 'Agregar' }).click();
+  await expect(widget.locator('.choice')).toContainText('cuenta el tiempo');
+  await widget.locator('.choice').click();
+  await advance(150);
+  await expect(widget.locator('.time')).toHaveText(/^2:3\d ?dedicados$/);
+  await expect(widget.locator('.card .bar')).toHaveCount(0);
+  await shot(widget, 'tracking');
+  await expect(widget.getByText('Levántate en 43 min')).toBeVisible();
+  await widget.getByRole('button', { name: 'Me senté' }).click();
+  await expect(widget.getByText('Levántate en 45 min')).toBeVisible();
+  await expect(widget.getByRole('button', { name: 'Pausar' })).toBeVisible();
+  await widget.getByRole('button', { name: 'Dejar y elegir otra' }).click();
+  await expect(widget.locator('.choice')).toContainText('2 min dedicados');
+  await widget.locator('.choice').click();
+  await expect(widget.locator('.pill-value')).toHaveText(/^2:[34]\d$/);
+});
+
 test('companion and language change everywhere', async () => {
   const settings = await view('settings');
   const widget = await view('widget');
-  await settings.getByRole('radio', { name: 'Lobo' }).check();
+  await settings.getByRole('radio', { name: 'Lobo' }).click();
   await expect(widget.getByRole('img', { name: 'Lobo sentado' })).toBeVisible();
   await settings.getByLabel('Idioma').selectOption('en');
   await expect(settings.getByRole('heading', { name: 'Goals', exact: true })).toBeVisible();
@@ -223,7 +418,7 @@ test('the next-task question waits until the person is back', async () => {
   const widget = await view('widget');
   await widget.evaluate(async () => {
     await window.api.run({ type: 'setSettings', patch: { focusMin: 5, shortBreakMin: 1, stayUpMin: 12 } });
-    await window.api.run({ type: 'addTask', title: 'Unit 4', goalId: null });
+    await window.api.run({ type: 'addTask', title: 'Unit 4', goalId: null, minutes: 5 });
     await window.api.run({ type: 'startTask', id: (await window.api.snapshot()).tasks[0]!.id });
   });
   await advance(302);
@@ -231,7 +426,6 @@ test('the next-task question waits until the person is back', async () => {
   await widget.evaluate(() => window.api.run({ type: 'standUp' }));
   await advance(100);
   await expect(widget.locator('.island')).toContainText('De pie');
-  // Longer than the question stays open by itself.
   await advance(630);
   await expect(widget.locator('.choice')).toBeVisible({ timeout: 3000 });
 });

@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { addDays, splitByDay, weekday } from '../../src/domain/day';
 import { DEFAULT_SETTINGS as S, mergeSettings } from '../../src/domain/settings';
 import { IDLE_TIMER, pause, restore, resume, startFocus, tick, type Timer } from '../../src/domain/timer';
-import { advance, alertLevel, sitDown, snooze, standUp, wake, type Posture } from '../../src/domain/posture';
+import { advance, isAlerting, sitDown, snooze, standUp, wake, type Posture } from '../../src/domain/posture';
 import { addProgress, createGoal, earned, editGoal, nextReward, streak, validateGoal, type GoalProgress } from '../../src/domain/goals';
 import { tasksFor } from '../../src/domain/tasks';
-import { cardRect, settle, stageBounds } from '../../src/domain/placement';
+import { cardRect, centered, settle, stageBounds } from '../../src/domain/placement';
 
 const MIN = 60_000;
 const at = (s: string) => new Date(s).getTime();
@@ -92,18 +92,18 @@ describe('back care', () => {
   const step = (p: Posture, now: number, idle = 0, rest = null as null | { start: number; end: number }) => advance(p, now, idle, S, rest);
   const alerted = step(sitDown(T0), T0 + 45 * MIN).posture;
 
-  it('alerts after the sitting time and escalates in three steps', () => {
+  it('alerts after the sitting time', () => {
     expect(step(sitDown(T0), T0 + 45 * MIN - 1).event).toBeNull();
     expect(step(sitDown(T0), T0 + 45 * MIN).event).toBe('alert');
-    expect([0, 1, 2.9, 3].map((m) => alertLevel(alerted, T0 + (45 + m) * MIN, S))).toEqual([1, 2, 2, 3]);
+    expect([sitDown(T0), alerted, standUp(T0, S)].map(isAlerting)).toEqual([false, true, false]);
   });
-  it('comes back from color after being postponed 5 minutes', () => {
+  it('comes back after being postponed 5 minutes', () => {
     const p = snooze(alerted, T0 + 48 * MIN);
-    expect(alertLevel(p, T0 + 48 * MIN, S)).toBe(0);
+    expect(isAlerting(p)).toBe(false);
     expect(step(p, T0 + 53 * MIN - 1).event).toBeNull();
     const again = step(p, T0 + 53 * MIN);
     expect(again.event).toBe('alert');
-    expect(alertLevel(again.posture, T0 + 53 * MIN, S)).toBe(1);
+    expect(isAlerting(again.posture)).toBe(true);
   });
   it('restarts sitting time once the standing time is over', () => {
     const up = standUp(T0, S);
@@ -123,7 +123,7 @@ describe('back care', () => {
   it('restarts after a long sleep and ignores a short one', () => {
     expect(wake(alerted, T0 + 200 * MIN, 5 * MIN)).toEqual(sitDown(T0 + 200 * MIN));
     expect(wake(sitDown(T0), T0 + 20 * MIN, 2 * MIN).sittingSince).toBe(T0 + 2 * MIN);
-    expect(alertLevel(wake(alerted, T0 + 49 * MIN, 4 * MIN), T0 + 49 * MIN, S)).toBe(1);
+    expect(isAlerting(wake(alerted, T0 + 49 * MIN, 4 * MIN))).toBe(true);
   });
 });
 
@@ -170,7 +170,7 @@ describe('goals', () => {
 });
 
 describe('tasks', () => {
-  const t = (id: string, createdDay: string, doneDay: string | null) => ({ id, title: id, goalId: null, createdDay, doneDay });
+  const t = (id: string, createdDay: string, doneDay: string | null) => ({ id, title: id, goalId: null, createdDay, doneDay, minutes: null, spentMs: 0, addedMs: 0 });
   const list = [t('old', '2026-12-26', null), t('doneBefore', '2026-12-26', '2026-12-26'), t('doneToday', '2026-12-26', '2026-12-27'), t('new', '2026-12-27', null)];
   it('carries unfinished tasks to the next day', () => {
     expect(tasksFor(list, '2026-12-27', true).map((x) => x.id)).toEqual(['old', 'doneToday', 'new']);
@@ -185,8 +185,8 @@ describe('settings', () => {
     const r = mergeSettings(S, { focusMin: 50, shortBreakMin: 0, sound: 'yes', companion: 'fox', evil: 1, __proto__: { a: 1 } });
     expect(r).toEqual({ ...S, focusMin: 50 });
   });
-  it('keeps the center step after the growing step', () => {
-    expect(mergeSettings(S, { alertGrowsMin: 5 }).alertCentersMin).toBe(6);
+  it('drops the settings of earlier versions', () => {
+    expect(mergeSettings(S, { alertGrowsMin: 5, alertCentersMin: 9, insistSec: 60 })).toEqual(S);
   });
 });
 
@@ -207,5 +207,11 @@ describe('placement', () => {
     const p = settle({ x: -1900, y: 500, ...pill }, { ...area, x: -1920 }, true);
     expect(p.x).toBe(-1904);
     expect(stageBounds(p).x).toBe(-1928);
+  });
+  it('centers the card itself, whatever corner it grows from', () => {
+    const card = { width: 600, height: 400 };
+    for (const h of ['left', 'right'] as const)
+      for (const v of ['top', 'bottom'] as const)
+        expect(cardRect(centered({ x: 1, y: 1, h, v }, card, area), card)).toEqual({ ...card, x: area.x + (area.width - 600) / 2, y: area.y + (area.height - 400) / 2 });
   });
 });

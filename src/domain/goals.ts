@@ -66,6 +66,12 @@ export function addProgress(goal: Goal, before: DayProgress | undefined, ms: num
   return { ms: total, met: (before?.met ?? false) || total >= goal.minutes * 60_000 };
 }
 
+/** Takes back time that was added by mistake. */
+export function removeProgress(goal: Goal, before: DayProgress | undefined, ms: number): DayProgress {
+  const total = Math.max(0, (before?.ms ?? 0) - ms);
+  return { ms: total, met: total >= goal.minutes * 60_000 };
+}
+
 /** Planned days met in a row. Today only adds: until it ends, it cannot break the streak. */
 export function streak(goal: Goal, progress: GoalProgress, today: DayKey): number {
   const first = goal.schedule[0]!.from;

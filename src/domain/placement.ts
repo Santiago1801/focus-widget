@@ -16,8 +16,11 @@ export interface Size {
   height: number;
 }
 
-/** The window is larger than the widget: it holds the expanded card and its shadow. */
-export const STAGE: Size = { width: 460, height: 500 };
+/**
+ * The window is larger than the widget: it holds the largest card and its shadow.
+ * It never changes size, because resizing a transparent window makes it flicker.
+ */
+export const STAGE: Size = { width: 680, height: 660 };
 export const STAGE_PAD = 24;
 const MARGIN = 16;
 const SNAP = 56;
@@ -58,8 +61,15 @@ export function settle(card: Rect, area: Rect, snap: boolean): Placement {
   };
 }
 
-export const centered = (area: Rect): Rect => ({
-  x: Math.round(area.x + (area.width - STAGE.width) / 2),
-  y: Math.round(area.y + (area.height - STAGE.height) / 2),
-  ...STAGE,
+/** Puts the card in the center. It keeps its anchor, so it can glide there while it grows. */
+export function centered(p: Placement, card: Size, area: Rect): Placement {
+  const left = area.x + (area.width - card.width) / 2;
+  const top = area.y + (area.height - card.height) / 2;
+  return { ...p, x: p.h === 'left' ? left : left + card.width, y: p.v === 'top' ? top : top + card.height };
+}
+
+export const between = (from: Rect, to: Rect, part: number): Rect => ({
+  ...to,
+  x: Math.round(from.x + (to.x - from.x) * part),
+  y: Math.round(from.y + (to.y - from.y) * part),
 });

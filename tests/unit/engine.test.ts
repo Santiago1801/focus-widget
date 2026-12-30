@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseCommand } from '../../src/application/commands';
 import { Engine, type AppEvent } from '../../src/application/engine';
@@ -31,7 +32,7 @@ function pass(ms: number) {
 const goal = () => app.snapshot().goals[0]!;
 function startEnglish() {
   app.run({ type: 'addGoal', goal: goalInput });
-  app.run({ type: 'addTask', title: 'Unit 4', goalId: goal().id });
+  app.run({ type: 'addTask', title: 'Unit 4', goalId: goal().id, minutes: 25 });
   app.run({ type: 'startTask', id: app.snapshot().tasks[0]!.id });
 }
 
@@ -71,9 +72,8 @@ describe('focus and goals', () => {
     expect(store.progress()[goal().id]!['2026-12-28']!.ms).toBe(10 * MIN);
   });
   it('uses the focus length of the goal when it has one', () => {
-    app.run({ type: 'addGoal', goal: { ...goalInput, focusMin: 50 } });
-    app.run({ type: 'addTask', title: 'x', goalId: goal().id });
-    app.run({ type: 'startTask', id: app.snapshot().tasks[0]!.id });
+    app.run({ type: 'addGoal', goal: { ...goalInput, minutes: 60, focusMin: 50 } });
+    app.run({ type: 'startGoal', id: goal().id });
     expect(app.snapshot().timer.durationMs).toBe(50 * MIN);
   });
   it('counts today as met when an edit lowers the minutes below what is done', () => {
@@ -117,7 +117,7 @@ describe('sleep', () => {
     now += 120 * MIN;
     app.tick();
     expect(app.snapshot().timer).toMatchObject({ elapsedMs: 10 * MIN, pauseReason: 'sleep' });
-    expect(app.snapshot().posture).toMatchObject({ level: 0, sittingMs: 0 });
+    expect(app.snapshot().posture).toMatchObject({ alert: false, sittingMs: 0 });
   });
   it('recovers by itself when the wake-up is never reported', () => {
     startEnglish();
@@ -166,14 +166,12 @@ describe('sleep', () => {
 });
 
 describe('back care', () => {
-  it('pauses focus while standing and continues on return', () => {
+  it('pauses focus while standing', () => {
     startEnglish();
     pass(5 * MIN);
     app.run({ type: 'standUp' });
     pass(2 * MIN);
     expect(app.snapshot().timer).toMatchObject({ elapsedMs: 5 * MIN, pauseReason: 'standing' });
-    pass(2 * MIN);
-    expect(app.snapshot().timer).toMatchObject({ elapsedMs: 6 * MIN, running: true });
   });
   it('says that it slept, not that the person is standing, after a long sleep', () => {
     startEnglish();
@@ -205,6 +203,362 @@ describe('back care', () => {
     app.run({ type: 'standUp' });
     pass(5 * MIN);
     expect(events.filter((e) => e === 'alert')).toHaveLength(1);
+  });
+});
+
+describe('what comes next, in the center', () => {
+  const centered = () => app.snapshot().centered;
+  it('shows a break at once, and the next-task question when it ends', () => {
+    startEnglish();
+    pass(25 * MIN - 1000);
+    expect(centered()).toBe(false);
+    pass(1000);
+    expect(app.snapshot()).toMatchObject({ timer: { phase: 'break' }, notice: true, centered: true });
+    app.run({ type: 'seen' });
+    expect(centered()).toBe(false);
+    pass(5 * MIN);
+    expect(app.snapshot()).toMatchObject({ timer: { phase: 'choosing' }, notice: true, centered: true });
+    app.run({ type: 'startTask', id: app.snapshot().tasks[0]!.id });
+    expect(centered()).toBe(false);
+  });
+  it('asks what is next after finishing a task or skipping a break', () => {
+    startEnglish();
+    app.run({ type: 'finishTask' });
+    expect(app.snapshot()).toMatchObject({ timer: { phase: 'choosing' }, centered: true });
+    app.run({ type: 'addTask', title: 'Unit 5', goalId: null, minutes: 25 });
+    expect(centered()).toBe(true);
+    app.run({ type: 'startTask', id: app.snapshot().tasks[1]!.id });
+    pass(25 * MIN);
+    app.run({ type: 'skipBreak' });
+    expect(app.snapshot()).toMatchObject({ timer: { phase: 'choosing' }, centered: true });
+  });
+  it('leaves a task without finishing it, keeps its time and asks what is next', () => {
+    startEnglish();
+    pass(5 * MIN);
+    app.run({ type: 'cancel' });
+    expect(app.snapshot()).toMatchObject({ timer: { phase: 'choosing' }, tasks: [{ done: false }], goals: [{ todayMs: 5 * MIN }], centered: true });
+    expect(app.run({ type: 'cancel' })).toEqual({ ok: false });
+  });
+  it('centers the stand-up alert until one of its buttons is used', () => {
+    pass(45 * MIN);
+    app.run({ type: 'seen' });
+    expect(app.snapshot()).toMatchObject({ posture: { alert: true }, centered: true });
+    app.run({ type: 'snooze' });
+    expect(centered()).toBe(false);
+  });
+  it('asks whether to go on when standing time ends, without starting by itself', () => {
+    startEnglish();
+    pass(5 * MIN);
+    app.run({ type: 'standUp' });
+    expect(centered()).toBe(false);
+    pass(4 * MIN);
+    expect(app.snapshot()).toMatchObject({ timer: { phase: 'focus', running: false, elapsedMs: 5 * MIN, pauseReason: 'user' }, centered: true });
+    app.run({ type: 'resume' });
+    expect(app.snapshot()).toMatchObject({ timer: { running: true }, centered: false });
+  });
+  it('announces a break and a stand-up alert only once', () => {
+    app.run({ type: 'setSettings', patch: { standEveryMin: 27 } });
+    startEnglish();
+    pass(25 * MIN);
+    expect(app.snapshot()).toMatchObject({ posture: { alert: true }, notice: false, centered: true });
+    app.run({ type: 'snooze' });
+    expect(centered()).toBe(false);
+  });
+  it('asks for the next task only when the person is back', () => {
+    app.run({ type: 'setSettings', patch: { stayUpMin: 10 } });
+    startEnglish();
+    pass(25 * MIN);
+    app.run({ type: 'standUp' });
+    pass(9 * MIN);
+    expect(app.snapshot()).toMatchObject({ timer: { phase: 'choosing' }, centered: false });
+    pass(MIN);
+    expect(centered()).toBe(true);
+  });
+});
+
+describe('goals and the length of their tasks', () => {
+  const projects = { ...goalInput, name: 'Projects', minutes: 240, focusMin: 50 };
+  const meeting = (minutes: number | null = 60) => {
+    app.run({ type: 'addGoal', goal: projects });
+    app.run({ type: 'addTask', title: 'Meeting', goalId: goal().id, minutes });
+  };
+  const task = () => app.snapshot().tasks[0]!;
+  const startGoal = () => app.run({ type: 'startGoal', id: goal().id });
+
+  it('starts a goal without a task and credits its time', () => {
+    app.run({ type: 'addGoal', goal: projects });
+    expect(startGoal()).toEqual({ ok: true });
+    expect(app.snapshot().timer).toMatchObject({ phase: 'focus', title: 'Projects', taskId: null, durationMs: 50 * MIN });
+    pass(50 * MIN);
+    expect(goal()).toMatchObject({ todayMs: 50 * MIN, leftMs: 190 * MIN });
+  });
+  it('leaves 3 of 4 hours when a task of the goal takes one', () => {
+    meeting();
+    expect(goal()).toMatchObject({ leftMs: 180 * MIN, inTasksMs: 60 * MIN });
+  });
+  it('still leaves 3 hours once the task is ticked, because its time counts', () => {
+    meeting();
+    app.run({ type: 'toggleTask', id: task().id });
+    expect(goal()).toMatchObject({ todayMs: 60 * MIN, leftMs: 180 * MIN, inTasksMs: 0 });
+    crash();
+    expect(goal().todayMs).toBe(60 * MIN);
+    app.run({ type: 'toggleTask', id: task().id });
+    expect(goal()).toMatchObject({ todayMs: 0, leftMs: 180 * MIN, inTasksMs: 60 * MIN });
+  });
+  it('takes back a met day when the tick that met it is undone', () => {
+    app.run({ type: 'addGoal', goal: { ...projects, minutes: 60 } });
+    app.run({ type: 'addTask', title: 'Meeting', goalId: goal().id, minutes: 60 });
+    app.run({ type: 'toggleTask', id: task().id });
+    expect(goal().streak).toBe(1);
+    app.run({ type: 'toggleTask', id: task().id });
+    expect(goal().streak).toBe(0);
+  });
+  it('runs a task for its own length, and counts the real time if it was timed', () => {
+    meeting();
+    app.run({ type: 'startTask', id: task().id });
+    expect(app.snapshot().timer.durationMs).toBe(60 * MIN);
+    pass(20 * MIN);
+    expect(goal()).toMatchObject({ todayMs: 20 * MIN, leftMs: 180 * MIN, inTasksMs: 40 * MIN });
+    crash();
+    app.run({ type: 'startTask', id: task().id });
+    expect(app.snapshot().timer.durationMs).toBe(40 * MIN);
+    app.run({ type: 'finishTask' });
+    expect(goal()).toMatchObject({ todayMs: 20 * MIN, leftMs: 220 * MIN });
+  });
+  it('makes the last session only as long as what is left', () => {
+    app.run({ type: 'addGoal', goal: { ...projects, minutes: 60 } });
+    startGoal();
+    pass(50 * MIN);
+    startGoal();
+    expect(app.snapshot().timer.durationMs).toBe(10 * MIN);
+  });
+  it('leaves a goal without finishing anything', () => {
+    app.run({ type: 'addGoal', goal: projects });
+    startGoal();
+    pass(MIN);
+    app.run({ type: 'cancel' });
+    expect(app.snapshot()).toMatchObject({ timer: { phase: 'choosing' }, goals: [{ todayMs: MIN }] });
+  });
+  it('stops when the goal in focus is deleted', () => {
+    app.run({ type: 'addGoal', goal: projects });
+    startGoal();
+    app.run({ type: 'deleteGoal', id: goal().id });
+    expect(app.snapshot().timer.phase).toBe('choosing');
+  });
+  it('checks the length of a task', () => {
+    const add = { type: 'addTask', title: 'x', goalId: null };
+    expect(parseCommand(add)).toEqual({ ...add, minutes: null });
+    expect(parseCommand({ ...add, minutes: 60 })).toEqual({ ...add, minutes: 60 });
+    for (const minutes of [0, 1.5, 721, '60']) expect(parseCommand({ ...add, minutes })).toBeNull();
+  });
+  it('opens the data of version 0.1 without losing anything', () => {
+    const path = join(dir, 'old.db');
+    const old = new DatabaseSync(path);
+    old.exec(`CREATE TABLE goals (id TEXT PRIMARY KEY, name TEXT NOT NULL, minutes INTEGER NOT NULL, focus_min INTEGER, schedule TEXT NOT NULL) STRICT;
+      CREATE TABLE tasks (id TEXT PRIMARY KEY, title TEXT NOT NULL, goal_id TEXT REFERENCES goals(id) ON DELETE SET NULL, created_day TEXT NOT NULL, done_day TEXT) STRICT;
+      CREATE TABLE progress (goal_id TEXT NOT NULL REFERENCES goals(id) ON DELETE CASCADE, day TEXT NOT NULL, ms INTEGER NOT NULL, met INTEGER NOT NULL, PRIMARY KEY (goal_id, day)) STRICT;
+      CREATE TABLE docs (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
+      INSERT INTO goals VALUES ('g', 'English', 30, NULL, '[]');
+      INSERT INTO tasks VALUES ('t', 'Unit 4', 'g', '2026-12-27', NULL);
+      INSERT INTO progress VALUES ('g', '2026-12-27', 5, 0);
+      PRAGMA user_version = 1;`);
+    old.close();
+    const read = () => {
+      const s = new SqliteStore(path);
+      const all = [s.goals().length, s.tasks(), s.progress()];
+      s.close();
+      return all;
+    };
+    const expected = [1, [{ id: 't', title: 'Unit 4', goalId: 'g', createdDay: '2026-12-27', doneDay: null, minutes: null, spentMs: 0, addedMs: 0 }], { g: { '2026-12-27': { ms: 5, met: false } } }];
+    expect(read()).toEqual(expected);
+    expect(read()).toEqual(expected);
+  });
+});
+
+describe('saying when the person sat down', () => {
+  const dueIn = () => app.snapshot().posture.dueInMs;
+  const sit = () => app.run({ type: 'sitDown' });
+  it('counts from that instant, without touching the focus', () => {
+    startEnglish();
+    pass(20 * MIN);
+    expect(dueIn()).toBe(25 * MIN);
+    sit();
+    expect(dueIn()).toBe(45 * MIN);
+    expect(app.snapshot()).toMatchObject({ timer: { running: true, elapsedMs: 20 * MIN }, posture: { sittingMs: 0 }, centered: false });
+  });
+  it('answers an alert that came too early', () => {
+    pass(45 * MIN);
+    sit();
+    expect(app.snapshot()).toMatchObject({ posture: { alert: false }, centered: false });
+    pass(45 * MIN - 1000);
+    expect(app.snapshot().posture.alert).toBe(false);
+    pass(1000);
+    expect(app.snapshot().posture.alert).toBe(true);
+  });
+  it('ends standing time early and goes on with the focus', () => {
+    startEnglish();
+    app.run({ type: 'standUp' });
+    pass(MIN);
+    sit();
+    expect(app.snapshot()).toMatchObject({ timer: { running: true }, posture: { upMs: null, sittingMs: 0 }, centered: false });
+  });
+  it('ends standing time early and asks what is next when nothing was running', () => {
+    app.run({ type: 'standUp' });
+    sit();
+    expect(app.snapshot()).toMatchObject({ timer: { phase: 'choosing' }, centered: true });
+  });
+  it('is also what answering after standing time means', () => {
+    startEnglish();
+    app.run({ type: 'standUp' });
+    pass(8 * MIN);
+    app.run({ type: 'resume' });
+    expect(dueIn()).toBe(45 * MIN);
+    pass(MIN);
+    app.run({ type: 'pause' });
+    app.run({ type: 'resume' });
+    expect(dueIn()).toBe(44 * MIN);
+  });
+});
+
+describe('tasks without a length', () => {
+  const task = () => app.snapshot().tasks[0]!;
+  const start = () => app.run({ type: 'startTask', id: task().id });
+  beforeEach(() => {
+    app.run({ type: 'addGoal', goal: { ...goalInput, minutes: 240 } });
+    app.run({ type: 'addTask', title: 'Emails', goalId: goal().id });
+    start();
+  });
+  it('count the time without an end, and credit it to the goal', () => {
+    pass(24 * MIN);
+    expect(app.snapshot().timer).toMatchObject({ phase: 'focus', running: true, durationMs: 0, elapsedMs: 24 * MIN, breakInMs: MIN });
+    expect(task().spentMs).toBe(24 * MIN);
+    expect(goal()).toMatchObject({ todayMs: 24 * MIN, leftMs: 216 * MIN });
+  });
+  it('go on from the time they already had, also after a restart', () => {
+    pass(10 * MIN);
+    app.run({ type: 'cancel' });
+    pass(3 * MIN);
+    start();
+    pass(5 * MIN);
+    expect(app.snapshot().timer.elapsedMs).toBe(15 * MIN);
+    crash();
+    expect(app.snapshot().timer).toMatchObject({ durationMs: 0, elapsedMs: 15 * MIN, pauseReason: 'restored' });
+    app.run({ type: 'finishTask' });
+    expect(task()).toMatchObject({ done: true, spentMs: 15 * MIN });
+    expect(goal().todayMs).toBe(15 * MIN);
+  });
+  it('stop counting while paused or asleep', () => {
+    pass(5 * MIN);
+    app.run({ type: 'pause' });
+    pass(5 * MIN);
+    app.run({ type: 'resume' });
+    app.suspend();
+    now += 60 * MIN;
+    app.wake();
+    expect(task().spentMs).toBe(5 * MIN);
+  });
+  it('is also how a task goes on once its length is used up', () => {
+    app.run({ type: 'addTask', title: 'Meeting', goalId: null, minutes: 10 });
+    const id = app.snapshot().tasks[1]!.id;
+    app.run({ type: 'startTask', id });
+    pass(10 * MIN);
+    expect(app.snapshot().timer.phase).toBe('break');
+    app.run({ type: 'startTask', id });
+    pass(MIN);
+    expect(app.snapshot().timer).toMatchObject({ durationMs: 0, elapsedMs: 11 * MIN });
+  });
+});
+
+describe('breaks pause what was in focus', () => {
+  const first = () => app.snapshot().tasks[0]!;
+  const timer = () => app.snapshot().timer;
+  const addGoal = (minutes = 240) => app.run({ type: 'addGoal', goal: { ...goalInput, minutes } });
+  const startTask = (minutes: number | null) => {
+    app.run({ type: 'addTask', title: 'Emails', goalId: goal()?.id ?? null, minutes });
+    app.run({ type: 'startTask', id: first().id });
+  };
+
+  it('pauses a tracked task and offers to go on with it', () => {
+    addGoal();
+    startTask(null);
+    pass(25 * MIN);
+    expect(timer()).toMatchObject({ phase: 'break', held: 'Emails' });
+    pass(5 * MIN);
+    expect(first().spentMs).toBe(25 * MIN);
+    expect(app.snapshot()).toMatchObject({ timer: { phase: 'focus', running: false, title: 'Emails', elapsedMs: 25 * MIN }, centered: true });
+    pass(10 * MIN);
+    expect(first().spentMs).toBe(25 * MIN);
+    app.run({ type: 'resume' });
+    pass(25 * MIN);
+    expect(timer().phase).toBe('break');
+    expect(goal().todayMs).toBe(50 * MIN);
+  });
+  it('does the same with a goal, until its day is complete', () => {
+    addGoal(30);
+    app.run({ type: 'startGoal', id: goal().id });
+    pass(30 * MIN);
+    expect(timer()).toMatchObject({ phase: 'focus', running: false, title: 'English', durationMs: 5 * MIN });
+    app.run({ type: 'resume' });
+    pass(5 * MIN);
+    expect(timer()).toMatchObject({ phase: 'break', held: null });
+    pass(5 * MIN);
+    expect(timer().phase).toBe('choosing');
+  });
+  it('can be taken at any time', () => {
+    addGoal();
+    startTask(60);
+    pass(40 * MIN);
+    expect(timer()).toMatchObject({ phase: 'focus', breakInMs: null });
+    expect(app.run({ type: 'takeBreak' })).toEqual({ ok: true });
+    expect(app.snapshot()).toMatchObject({ timer: { phase: 'break', held: 'Emails' }, centered: false });
+    expect(app.run({ type: 'takeBreak' })).toEqual({ ok: false });
+    pass(5 * MIN);
+    expect(timer()).toMatchObject({ phase: 'focus', running: false, durationMs: 20 * MIN });
+    expect(goal().todayMs).toBe(40 * MIN);
+  });
+  it('goes on with a task that is past its length', () => {
+    startTask(10);
+    pass(15 * MIN);
+    expect(timer().phase).toBe('choosing');
+    app.run({ type: 'startTask', id: first().id });
+    pass(30 * MIN);
+    expect(timer()).toMatchObject({ phase: 'focus', running: false, title: 'Emails', elapsedMs: 35 * MIN });
+  });
+  it('goes straight back when the break is skipped', () => {
+    addGoal();
+    startTask(null);
+    pass(26 * MIN);
+    app.run({ type: 'skipBreak' });
+    expect(app.snapshot()).toMatchObject({ timer: { phase: 'focus', running: true, elapsedMs: 25 * MIN }, centered: false });
+  });
+  it('asks what is next if the paused task is finished or deleted meanwhile', () => {
+    addGoal();
+    for (const type of ['toggleTask', 'deleteTask'] as const) {
+      startTask(null);
+      app.run({ type: 'takeBreak' });
+      app.run({ type, id: first().id });
+      expect(timer().held).toBeNull();
+      pass(5 * MIN);
+      expect(timer().phase).toBe('choosing');
+      if (type === 'toggleTask') app.run({ type: 'deleteTask', id: first().id });
+    }
+    app.run({ type: 'startGoal', id: goal().id });
+    app.run({ type: 'takeBreak' });
+    app.run({ type: 'deleteGoal', id: goal().id });
+    pass(5 * MIN);
+    expect(timer().phase).toBe('choosing');
+  });
+  it('remembers what was paused after a restart, and opens older data', () => {
+    addGoal();
+    startTask(null);
+    app.run({ type: 'takeBreak' });
+    crash();
+    pass(5 * MIN);
+    expect(timer()).toMatchObject({ phase: 'focus', running: false, title: 'Emails' });
+    store.saveDoc('timer', JSON.parse('{"phase":"break","taskId":null,"goalId":null,"durationMs":300000,"elapsedMs":0,"countedTo":' + now + ',"pauseReason":null,"longBreak":false,"rounds":1}'));
+    crash();
+    pass(5 * MIN);
+    expect(timer().phase).toBe('choosing');
   });
 });
 
