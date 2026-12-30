@@ -89,7 +89,7 @@ input[type='checkbox'] { width: 24px; height: 24px; margin: 0; accent-color: var
 .choice-text > *, .task-text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .choice b, .task-list b { font-weight: 600; }
 .card.amber { align-items: center; text-align: center; gap: 12px; }
-.card.amber .actions { margin-top: 4px; }
+.card.amber .actions { margin-top: 4px; flex-wrap: wrap; justify-content: center; }
 .card.large { width: 600px; padding: 36px; gap: 22px; }
 .card.large h1 { font-size: 46px; line-height: 52px; font-weight: 700; }
 .card.large p, .card.large .soft { font-size: 20px; line-height: 28px; }

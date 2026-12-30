@@ -157,6 +157,26 @@ test('stand-up alert goes to the center', async () => {
   await expect.poll(bounds).toEqual(before);
 });
 
+test('working while standing keeps the task in sight and its time running', async () => {
+  const widget = await view('widget');
+  await widget.evaluate(async () => {
+    await window.api.run({ type: 'setSettings', patch: { standEveryMin: 5 } });
+    await window.api.run({ type: 'addTask', title: 'Unit 4', goalId: null, minutes: 25 });
+    await window.api.run({ type: 'startTask', id: (await window.api.snapshot()).tasks[0]!.id });
+  });
+  await advance(300);
+  await expect(widget.locator('.card.amber')).toBeVisible();
+  await shot(widget, 'alert-focus');
+  await widget.getByRole('button', { name: 'Trabajar de pie' }).click();
+  await expect(widget.locator('.island')).toContainText('Unit 4');
+  await advance(60);
+  await widget.mouse.move(2, 490);
+  await widget.locator('.island').hover();
+  await expect(widget.getByText(/^De pie: /)).toBeVisible();
+  await expect(widget.locator('.time strong')).toHaveText(/^6:/);
+  await shot(widget, 'focus-standing');
+});
+
 test('whatever ends, what comes next is large in the center', async () => {
   const widget = await view('widget');
   await widget.evaluate(async () => {
