@@ -299,6 +299,8 @@ function AwayCard() {
 function AlertCard() {
   const { s, t } = useApp();
   const { timer } = s;
+  // When a break coincides, the choice is to rest or to go on working on their feet.
+  const resting = timer.phase === 'break' || timer.phase === 'breakReady';
   return (
     <section className="card amber large" role="alert">
       <Friend pose="stretch" width={280} />
@@ -308,8 +310,8 @@ function AlertCard() {
         <p>{`${t(timer.longBreak ? 'longBreak' : 'shortBreak')}: ${countdown(timer.durationMs - timer.elapsedMs)}`}</p>
       )}
       <div className="actions">
-        <button type="button" className="btn dark" onClick={run('standUp')}>{t('imUp')}</button>
-        {timer.phase === 'focus' && <button type="button" className="btn dark" onClick={run('workStanding')}>{t('workStanding')}</button>}
+        <button type="button" className="btn dark" onClick={run('standUp')}>{t(resting ? 'takeBreak' : 'imUp')}</button>
+        {(resting || timer.phase === 'focus') && <button type="button" className="btn dark" onClick={run('workStanding')}>{t('workStanding')}</button>}
         <button type="button" className="btn on-amber" onClick={run('snooze')}>{t('snooze')}</button>
         <button type="button" className="btn on-amber" onClick={run('sitDown')}>{t('satDownNow')}</button>
       </div>

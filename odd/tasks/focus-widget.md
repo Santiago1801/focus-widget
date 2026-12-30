@@ -33,6 +33,7 @@ Design: Glass style, agreed on sketches before the first version.
 - S25 Leaving the computer: "Tengo que salir", for "un evento que haga que tenga que dejar el computador". "Eso debe parar todo y tener un botón de "Estoy de vuelta" que reinicie la meta en que quede, eso debe reiniciar la alarma de descanso y levantarme ya que pude estar de pie todo ese tiempo". It lasts until the person says so, also through sleep and restarts.
 - S26 Partial days: "when I start a goal and it has some minutes but i could reach the goal minutes, fill that day with the equivalent percentage". The day's circle fills in proportion to the minutes reached. The streak still needs the full minutes (S8).
 - S27 Working while standing: "i could work stand up", so that time must count. The stand-up alert and the standing view offer to work standing when something is in focus: the timer runs and credits the goal, and the usual focus view stays. "I'm up" still pauses (S17). When standing time ends, focus goes on without a question and sitting time starts.
+- S28 Stand-up alert during a break: "in that case i could choose if rest o give up and still working". The alert offers to rest or to work standing. Resting stands up and runs the break, starting it if it was waiting. Working standing skips the break and goes on with what it paused, or asks what is next if nothing was.
 
 ## Tasks
 
@@ -54,6 +55,7 @@ Design: Glass style, agreed on sketches before the first version.
 - [x] T16 Leaving the computer and returning (S25), inline
 - [x] T17 Days fill with the percentage reached (S26), inline
 - [x] T18 Work while standing (S27), inline
+- [x] T19 Rest or work standing when the alert meets a break (S28), inline
 
 ## Log
 
@@ -82,3 +84,4 @@ Design: Glass style, agreed on sketches before the first version.
 - L23 (2026-12-28, user, verbatim): "Agreguemos un nuevo botón que sea algo como "Tengo que salir", hace referencia cuando tengo que ir a comer o realizar un mandado es decir un evento que haga que tenga que dejar el computador. Eso debe parar todo y tener un botón de "Estoy de vuelta" que reinicie la meta en que quede, eso debe reiniciar la alarma de descanso y levantarme ya que pude estar de pie todo ese tiempo". Added S25. "Reinicie la meta" is read as going on with it: the time already focused is kept.
 - L24 (2026-12-29, user, verbatim): "when I start a goal and it has some minutes but i could reach the goal minutes, fill that day with the equivalent percentage this is because if i could complete that goal I dedicate time to try complete it and i want to track that". Added S26. "Could" is read as "could not". That partial days leave the streak as it was is Claude's choice.
 - L25 (2026-12-29, user, verbatim): "When i stand up in the app, pause the timer of the task or goal, but i could work stand up for that reason it is time that it is not countable to the goal's minutes". Added S27. Offering a choice, instead of never pausing, is Claude's reading.
+- L26 (2026-12-30, user, verbatim): "There is a insteristing case, something the message "give up" can coincide with rest, in that case i could choose if rest o give up and still working". Added S28. "Give up" is read as "get up", the stand-up alert.

@@ -177,6 +177,23 @@ test('working while standing keeps the task in sight and its time running', asyn
   await shot(widget, 'focus-standing');
 });
 
+test('a stand-up alert during a break lets the person rest or work standing', async () => {
+  const widget = await view('widget');
+  await widget.evaluate(async () => {
+    await window.api.run({ type: 'setSettings', patch: { focusMin: 5, shortBreakMin: 1, standEveryMin: 5 } });
+    await window.api.run({ type: 'addGoal', goal: { name: 'Proyectos', minutes: 240, focusMin: null, days: Array(7).fill(true) } });
+    await window.api.run({ type: 'startGoal', id: (await window.api.snapshot()).goals[0]!.id });
+  });
+  await advance(301);
+  const alert = widget.locator('.card.amber');
+  await expect(alert).toContainText('Descanso corto');
+  await expect(alert.getByRole('button', { name: 'Descansar' })).toBeVisible();
+  await shot(widget, 'alert-break');
+  await alert.getByRole('button', { name: 'Trabajar de pie' }).click();
+  await expect(alert).toHaveCount(0);
+  await expect(widget.locator('.pill')).toContainText('Proyectos');
+});
+
 test('whatever ends, what comes next is large in the center', async () => {
   const widget = await view('widget');
   await widget.evaluate(async () => {

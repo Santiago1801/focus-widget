@@ -230,6 +230,39 @@ describe('back care', () => {
   it('has nothing to work on while standing without a focus', () => {
     expect(app.run({ type: 'workStanding' })).toEqual({ ok: false });
   });
+  it('skips the break to work standing when the alert coincides with it', () => {
+    app.run({ type: 'setSettings', patch: { standEveryMin: 27 } });
+    app.run({ type: 'addGoal', goal: { ...goalInput, minutes: 60 } });
+    app.run({ type: 'startGoal', id: goal().id });
+    pass(25 * MIN);
+    expect(app.snapshot()).toMatchObject({ timer: { phase: 'break', held: 'English' }, posture: { alert: true } });
+    expect(app.run({ type: 'workStanding' })).toEqual({ ok: true });
+    expect(app.snapshot()).toMatchObject({ timer: { phase: 'focus', running: true }, posture: { alert: false, working: true, upMs: 3 * MIN }, centered: false });
+    pass(2 * MIN);
+    expect(goal().todayMs).toBe(27 * MIN);
+  });
+  it('asks what to work on while standing when the break had nothing to go back to', () => {
+    app.run({ type: 'setSettings', patch: { standEveryMin: 27 } });
+    startEnglish();
+    pass(25 * MIN);
+    app.run({ type: 'workStanding' });
+    expect(app.snapshot()).toMatchObject({ timer: { phase: 'choosing' }, posture: { working: true }, notice: true });
+    app.run({ type: 'startGoal', id: goal().id });
+    expect(app.snapshot()).toMatchObject({ timer: { phase: 'focus', running: true }, posture: { working: true }, centered: false });
+  });
+  it('offers the same choice when the break is waiting to start', () => {
+    app.run({ type: 'setSettings', patch: { standEveryMin: 27, autoBreak: false } });
+    app.run({ type: 'addGoal', goal: { ...goalInput, minutes: 90 } });
+    app.run({ type: 'startGoal', id: goal().id });
+    pass(27 * MIN);
+    expect(app.snapshot()).toMatchObject({ timer: { phase: 'breakReady' }, posture: { alert: true } });
+    app.run({ type: 'workStanding' });
+    expect(app.snapshot()).toMatchObject({ timer: { phase: 'focus', running: true }, posture: { working: true } });
+    pass(30 * MIN);
+    expect(app.snapshot()).toMatchObject({ timer: { phase: 'breakReady' }, posture: { alert: true } });
+    app.run({ type: 'standUp' });
+    expect(app.snapshot()).toMatchObject({ timer: { phase: 'break', running: true }, posture: { alert: false, working: false, upMs: 3 * MIN }, centered: false });
+  });
   it('says that it slept, not that the person is standing, after a long sleep', () => {
     startEnglish();
     pass(5 * MIN);
