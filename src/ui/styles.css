@@ -138,6 +138,7 @@ body[data-view='settings'] { overflow: auto; background: var(--deep); }
 .week { display: flex; gap: 6px; }
 .week span { width: 30px; height: 30px; border: 2px solid transparent; border-radius: 50%; display: grid; place-items: center; font-size: 14px; font-weight: 600; color: var(--soft); }
 .week .planned { border-color: var(--line); }
+.week .partial { background: linear-gradient(to top, #35786a var(--done), transparent var(--done)) border-box; color: #fff; }
 .week .met { background: var(--mint); color: var(--ink); }
 .growth { display: flex; align-items: center; gap: 20px; padding: 8px 4px; font-size: 17px; line-height: 25px; }
 .setting { min-height: 52px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }

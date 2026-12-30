@@ -72,6 +72,13 @@ export function removeProgress(goal: Goal, before: DayProgress | undefined, ms: 
   return { ms: total, met: total >= goal.minutes * 60_000 };
 }
 
+/** How much of the day's goal was reached, from 0 to 100. Only a met day gets to 100. */
+export function dayPercent(goal: Goal, progress: DayProgress | undefined): number {
+  if (!progress) return 0;
+  if (progress.met) return 100;
+  return Math.min(99, Math.floor((progress.ms / (goal.minutes * 60_000)) * 100));
+}
+
 /** Planned days met in a row. Today only adds: until it ends, it cannot break the streak. */
 export function streak(goal: Goal, progress: GoalProgress, today: DayKey): number {
   const first = goal.schedule[0]!.from;

@@ -31,6 +31,7 @@ Design: Glass style, agreed on sketches before the first version.
 - S23 Sitting down: "un botón que indique cuando me sente, para que empiece a tomar en cuenta desde ese punto para saber cuando levantarme". It is in the open widget, while standing and in the stand-up alert. Answering after standing time also counts as sitting down at that moment.
 - S24 Breaks pause: "Los descansos son buenos para poder relajar la mente, si una meta me está consumiendo demasiado es bueno tomarse un descanso, pausando la meta mientras se está en descanso". A break comes after each focus session of a goal or a task without minutes, or whenever the person asks. What was in focus is on hold, and when the break ends it is offered again. Skipping goes straight back. A task with minutes, such as a meeting, has no automatic breaks.
 - S25 Leaving the computer: "Tengo que salir", for "un evento que haga que tenga que dejar el computador". "Eso debe parar todo y tener un botón de "Estoy de vuelta" que reinicie la meta en que quede, eso debe reiniciar la alarma de descanso y levantarme ya que pude estar de pie todo ese tiempo". It lasts until the person says so, also through sleep and restarts.
+- S26 Partial days: "when I start a goal and it has some minutes but i could reach the goal minutes, fill that day with the equivalent percentage". The day's circle fills in proportion to the minutes reached. The streak still needs the full minutes (S8).
 
 ## Tasks
 
@@ -50,6 +51,7 @@ Design: Glass style, agreed on sketches before the first version.
 - [x] T14 Button to say when the person sat down (S23), inline
 - [x] T15 Breaks that pause, also on request (S24), inline
 - [x] T16 Leaving the computer and returning (S25), inline
+- [x] T17 Days fill with the percentage reached (S26), inline
 
 ## Log
 
@@ -76,3 +78,4 @@ Design: Glass style, agreed on sketches before the first version.
 - L21 (2026-12-28, user, verbatim): "También un botón que indique cuando me sente, para que empiece a tomar en cuenta desde ese punto para saber cuando levantarme, más precisamente". Added S23.
 - L22 (2026-12-28, user, verbatim): "Los descansos son buenos para poder relajar la mente, si una meta me está consumiendo demasiado es bueno tomarse un descanso, pausando la meta mientras se está en descanso". Added S24, which corrects the reading in L19. That tasks with minutes run through is Claude's choice.
 - L23 (2026-12-28, user, verbatim): "Agreguemos un nuevo botón que sea algo como "Tengo que salir", hace referencia cuando tengo que ir a comer o realizar un mandado es decir un evento que haga que tenga que dejar el computador. Eso debe parar todo y tener un botón de "Estoy de vuelta" que reinicie la meta en que quede, eso debe reiniciar la alarma de descanso y levantarme ya que pude estar de pie todo ese tiempo". Added S25. "Reinicie la meta" is read as going on with it: the time already focused is kept.
+- L24 (2026-12-29, user, verbatim): "when I start a goal and it has some minutes but i could reach the goal minutes, fill that day with the equivalent percentage this is because if i could complete that goal I dedicate time to try complete it and i want to track that". Added S26. "Could" is read as "could not". That partial days leave the streak as it was is Claude's choice.

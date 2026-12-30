@@ -3,7 +3,7 @@ import { addDays, splitByDay, weekday } from '../../src/domain/day';
 import { DEFAULT_SETTINGS as S, mergeSettings } from '../../src/domain/settings';
 import { IDLE_TIMER, pause, restore, resume, startFocus, tick, type Timer } from '../../src/domain/timer';
 import { advance, isAlerting, sitDown, snooze, standUp, wake, type Posture } from '../../src/domain/posture';
-import { addProgress, createGoal, earned, editGoal, nextReward, streak, validateGoal, type GoalProgress } from '../../src/domain/goals';
+import { addProgress, createGoal, dayPercent, earned, editGoal, nextReward, streak, validateGoal, type GoalProgress } from '../../src/domain/goals';
 import { tasksFor } from '../../src/domain/tasks';
 import { cardRect, centered, settle, stageBounds } from '../../src/domain/placement';
 
@@ -156,6 +156,13 @@ describe('goals', () => {
     const p = addProgress(goal, { ms: 29 * MIN, met: false }, MIN);
     expect(p).toEqual({ ms: 30 * MIN, met: true });
     expect(addProgress({ ...goal, minutes: 60 }, p, 1000).met).toBe(true);
+  });
+  it('gives the percentage of a day, and 100 only when it is met', () => {
+    expect(dayPercent(goal, undefined)).toBe(0);
+    expect(dayPercent(goal, { ms: 15 * MIN, met: false })).toBe(50);
+    expect(dayPercent(goal, { ms: 30 * MIN - 1, met: false })).toBe(99);
+    expect(dayPercent({ ...goal, minutes: 60 }, { ms: 30 * MIN, met: true })).toBe(100);
+    expect(dayPercent({ ...goal, minutes: 10 }, { ms: 15 * MIN, met: false })).toBe(99);
   });
   it('validates name, minutes and days', () => {
     expect(validateGoal(input)).toEqual({});

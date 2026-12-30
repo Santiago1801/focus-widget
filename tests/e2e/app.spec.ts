@@ -103,8 +103,12 @@ test('goal, task, focus, automatic break and next task', async () => {
   await widget.mouse.move(2, 490);
   await shot(widget, 'pill-focus');
 
-  await advance(300);
+  await advance(150);
+  await expect(settings.locator('.week .partial')).toHaveAttribute('title', /^5\d%$/);
+  await shot(settings, 'partial-day');
+  await advance(150);
   await expect(widget.locator('.card.large')).toContainText('Descanso corto');
+  await expect(settings.locator('.week .met')).toHaveAttribute('title', '100%');
   await expect(settings.getByText('5 de 5 min hoy')).toBeVisible();
   await expect(settings.getByText('1 día', { exact: true })).toBeVisible();
   await shot(settings, 'settings');
